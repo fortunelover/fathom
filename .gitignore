@@ -3,6 +3,7 @@ data/config.json
 data/plugin-config.json
 data/items.json
 data/media/
+data/xhs-profile/
 node_modules/
 *.log
 处理文件/验收截图-U01/

@@ -158,6 +158,39 @@ function makeFetcher(mod) {
   };
 }
 
+/* Cookie 保活巡检（通用位，零域词）：插件声明了 probeLogin 且配置了 cookie 才参与。
+ * 带着 cookie 的探活访问本身就把服务端会话续了（NAS 自持保活的本体）；
+ * 结果写 _cookieStatus，设置页读它显示健康/失效。 */
+async function runCookieProbe(mod, manual) {
+  if (typeof mod.probeLogin !== 'function') return { ok: false, error: '该源不支持探活' };
+  const st = { at: nowISO(), manual: !!manual };
+  try {
+    const r = await mod.probeLogin({ config: pluginConfig(mod.id), fetcher: makeFetcher(mod) });
+    st.ok = !!(r && r.ok);
+    st.note = (r && r.note) || '';
+    st.error = (r && !r.ok && r.error) || '';
+  } catch (e) {
+    st.ok = false;
+    st.error = String((e && e.message) || e).slice(0, 200);
+  }
+  const all = readJSON(PLUGIN_CFG_PATH, {}) || {};
+  all[mod.id] = Object.assign({}, all[mod.id], { _cookieStatus: st });
+  writeJSON(PLUGIN_CFG_PATH, all);
+  log('probe', mod.id + ' Cookie ' + (st.ok ? '健康' : '失效') + (st.note || st.error ? '（' + (st.note || st.error) + '）' : ''));
+  return st;
+}
+function scheduleCookieProbes() {
+  const run = async () => {
+    for (const mod of plugins) {
+      if (typeof mod.probeLogin !== 'function') continue;
+      if (!(pluginConfig(mod.id).cookie || '').trim()) continue;   // 没配 cookie 的不巡
+      try { await runCookieProbe(mod, false); } catch (_) { /* 巡检不许炸服务 */ }
+    }
+  };
+  setTimeout(run, 60 * 1000);              // 起服 1 分钟先巡一轮
+  setInterval(run, 72 * 3600 * 1000);      // 之后每 72h 一巡
+}
+
 /* ---------- 条目库 ---------- */
 let itemsCache = null;
 function loadItems() {
@@ -430,6 +463,7 @@ const server = http.createServer(async (req, res) => {
         hasConfig: !!(m.configSchema && Object.keys(m.configSchema).length),
         configSchema: m.configSchema || null,
         fieldHints: Array.isArray(m.fieldHints) ? m.fieldHints : [],   // 前端 fields 键显中文用
+        hasProbe: typeof m.probeLogin === 'function',                  // 声明了探活的源才出「检测登录态」
       })) });
     }
     if (req.method === 'POST' && p === '/api/plugins/reload') {
@@ -455,6 +489,12 @@ const server = http.createServer(async (req, res) => {
         log('plugins', m[1] + ' 配置已更新（' + Object.keys(patch).join(',') + '）');
         return sendJSON(res, { ok: true, id: m[1], config: saved });
       }
+    }
+    if ((m = p.match(/^\/api\/plugins\/([^/]+)\/probe$/)) && req.method === 'POST') {
+      const mod = pluginById(m[1]);
+      if (!mod) return sendJSON(res, { ok: false, error: '没有这个源插件：' + m[1] });
+      const st = await runCookieProbe(mod, true);
+      return sendJSON(res, { ok: st.ok, id: m[1], status: st });
     }
 
     /* 输入分类器 */
@@ -562,5 +602,6 @@ const server = http.createServer(async (req, res) => {
 });
 
 loadPlugins();
+scheduleCookieProbes();
 const PORT = Number(process.env.PORT || config().server.port || 3010);
 server.listen(PORT, () => log('boot', '「看的」listening on ' + PORT + ' · 插件：' + plugins.map(m => m.id).join(', ')));

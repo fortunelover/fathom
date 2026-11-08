@@ -597,6 +597,7 @@ function normPlugins(d) {
     kinds: Array.isArray(p.kinds) ? p.kinds : [],
     configSchema: p.configSchema && typeof p.configSchema === 'object' ? p.configSchema : null,
     fieldHints: Array.isArray(p.fieldHints) ? p.fieldHints : [],
+    hasProbe: !!p.hasProbe,
   }));
 }
 const normItems = (d) => Array.isArray(d) ? d : (d && d.items) || [];
@@ -1292,6 +1293,8 @@ function pluginFormHtml(p) {
     }).join('');
     form = '<form data-id="' + esc(p.id) + '">' + fields +
       '<div class="form-foot"><button class="btn sm primary" type="submit">保存</button>' +
+      (p.hasProbe ? '<button class="btn sm ghost" type="button" data-probe="' + esc(p.id) + '">检测登录态</button>' +
+        '<span class="probe-state"></span>' : '') +
       '<span class="save-state"></span></div></form>';
   }
   return '<section class="plugin">' +
@@ -1330,7 +1333,30 @@ async function openPlugins() {
         if (def.default !== undefined) inp.value = String(def.default);
       }
     });
+    const pst = form.querySelector('.probe-state');
+    if (pst) renderProbeState(pst, cfg._cookieStatus);
   });
+}
+/* 登录态状态行（插件声明探活才有）：健康绿/失效红+原因 */
+function renderProbeState(el, st) {
+  if (!st) { el.textContent = ''; el.style.color = ''; return; }
+  const t = String(st.at || '').replace('T', ' ').slice(0, 16);
+  el.style.color = st.ok ? '#2f9e63' : 'var(--danger)';
+  el.textContent = (st.ok ? '登录态健康 · ' : '登录态失效 · ') + t +
+    (st.ok && st.note ? ' · ' + st.note : '') + (!st.ok && st.error ? ' · ' + st.error : '');
+}
+async function probePlugin(id) {
+  const el = document.querySelector('form[data-id="' + CSS.escape(id) + '"] .probe-state');
+  if (!el) return;
+  el.style.color = 'var(--muted)'; el.textContent = '检测中…';
+  try {
+    const d = await api('/api/plugins/' + encodeURIComponent(id) + '/probe', { method: 'POST' });
+    const st = (d && d.status) || { ok: false, error: '无返回' };
+    renderProbeState(el, st);
+    toast(st.ok ? '「' + pluginName(id) + '」登录态健康' : '「' + pluginName(id) + '」登录态失效：' + (st.error || ''), st.ok ? '' : 'warn');
+  } catch (e) {
+    el.style.color = 'var(--danger)'; el.textContent = '检测失败：' + e.message;
+  }
 }
 function closePlugins() { $('pluginsWrap').hidden = true; }
 async function savePluginConfig(form) {
@@ -1454,6 +1480,10 @@ function wireEvents() {
     if (!form) return;
     e.preventDefault();
     savePluginConfig(form);
+  });
+  $('pluginsBody').addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-probe]');
+    if (btn) probePlugin(btn.dataset.probe);
   });
   $('btnReload').addEventListener('click', reloadPlugins);
 

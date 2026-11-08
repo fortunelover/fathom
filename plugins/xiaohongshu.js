@@ -42,6 +42,42 @@ const plugin = {
     return LONG_HOST_RE.test(input) || SHORT_HOST_RE.test(input);
   },
 
+  /* Cookie 探活（宿主保活巡检/手动检测用，NAS 自持的关键位）：
+   * 带 cookie 访问 explore 首页。真判据（2026-11-08 实锤）：会话有效=不被 302 到登录墙、
+   * 页面带 __INITIAL_STATE__（feed 是客户端渲染，笔记链不作判据，抓到就顺手做全链强校验）。
+   * 活着=这次访问本身就把服务端会话续了。域知识住插件侧。 */
+  async probeLogin({ config, fetcher }) {
+    const cookie = (config && config.cookie || '').trim();
+    if (!cookie) return { ok: false, error: NEED_COOKIE_MSG };
+    let html;
+    try {
+      html = await httpText(fetcher, 'https://www.xiaohongshu.com/explore', {
+        headers: {
+          'User-Agent': UA,
+          'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+          'Accept-Language': 'zh-CN,zh;q=0.9',
+          'Referer': 'https://www.xiaohongshu.com/',
+        },
+      });
+    } catch (e) {
+      return { ok: false, error: '探活请求失败：' + ((e && e.message) || e) };
+    }
+    const loginish = /qrcode|扫码登录|login-container|\/login\?/.test(html);
+    const hasState = /window\.__INITIAL_STATE__/.test(html);
+    if (loginish || !hasState) {
+      return { ok: false, error: loginish ? '会话已失效（被登录墙拦截）——重新扫码或更新 Cookie' : '页面无数据块，会话疑似失效' };
+    }
+    const m = html.match(/\/(?:explore|discovery\/item)\/([0-9a-f]{16,32})/);
+    if (!m) return { ok: true, note: '会话有效（首页 feed 为客户端渲染，未做强链校验）' };
+    try {
+      const items = await this.resolve({ input: 'https://www.xiaohongshu.com/explore/' + m[1], mode: 'parseLink', config, fetcher });
+      const first = items && items[0];
+      return { ok: true, note: '会话有效，全链校验通过' + (first && first.title ? '：' + String(first.title).slice(0, 30) : '') };
+    } catch (e) {
+      return { ok: true, note: '会话有效，但顺手的强链校验失败（' + String((e && e.message) || e).slice(0, 60) + '）' };
+    }
+  },
+
   configSchema: {
     cookie: {
       type: 'password',
