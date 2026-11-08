@@ -78,6 +78,18 @@ a{color:var(--accent-text)}
 .entry-hint.warn{color:var(--warn-text);background:var(--warn-bg)}
 .top-actions{display:flex;gap:8px;flex:none;margin-left:auto}
 
+/* ============ 主导航：首页/房子/车子/管理 ============ */
+.navbar{
+  flex:none;display:flex;align-items:center;gap:4px;padding:6px 18px;
+  background:var(--panel);border-bottom:1px solid var(--border);
+}
+.nav-tab{
+  height:32px;padding:0 16px;border-radius:16px;font-size:14px;color:var(--muted);
+  transition:color .15s, background .15s;
+}
+.nav-tab:hover{color:var(--text);background:var(--bg)}
+.nav-tab.on{background:var(--accent);color:#fff;font-weight:600}
+
 /* ============ 按钮 / 徽章 / chips ============ */
 .btn{
   height:36px;padding:0 16px;border-radius:18px;border:1px solid var(--border);background:var(--panel);
@@ -146,6 +158,17 @@ a{color:var(--accent-text)}
   outline:2px solid transparent;display:flex;flex-direction:column;position:relative;
 }
 .card:hover{transform:translateY(-3px);box-shadow:var(--shadow-lg)}
+/* GSAP 入场期间摘掉 CSS transform 过渡（不然两者抢 transform，动画发滞）；结束 clearProps 交还 */
+.card.entering{transition:none!important}
+/* 封面 hover 轻推近：纯 CSS，GSAP 不掺和 hover */
+.cover img{transition:transform .5s cubic-bezier(.2,.8,.3,1)}
+.card:hover .cover img{transform:scale(1.06)}
+@media (prefers-reduced-motion:reduce){
+  .cover img{transition:none}
+  .card:hover .cover img{transform:none}
+  .toast{animation:none}
+  .pill.ai-pending{animation:none;opacity:.85}
+}
 .card.sel{outline-color:var(--accent)}
 .card:focus-visible{outline-color:var(--accent)}
 .cover{position:relative;aspect-ratio:4/3;background:linear-gradient(135deg,#eef0f4,#e3e7ee);overflow:hidden;flex:none}
@@ -314,14 +337,42 @@ a{color:var(--accent-text)}
 .empty-note{color:var(--muted);font-size:13px;padding:14px;text-align:center;background:var(--bg);border-radius:var(--radius-sm)}
 .loading-note{display:flex;align-items:center;gap:10px;color:var(--muted);padding:26px;justify-content:center}
 
-/* ---- 源设置 ---- */
-.plugins-card{width:min(680px,96vw)}
-.plugin{border:1px solid var(--border);border-radius:var(--radius);padding:14px 16px}
-.plugin-h{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+/* ---- 管理页（SPA 视图：墙区隐藏、管理区占满） ---- */
+.admin-view{flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+.admin-head{
+  flex:none;display:flex;align-items:center;gap:10px;padding:12px 22px;
+  background:var(--panel);border-bottom:1px solid var(--border);
+}
+.admin-head b{font-size:17px}
+.admin-head .sub{font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.admin-body{flex:1;overflow-y:auto;padding:18px 22px;display:flex;flex-direction:column;gap:14px}
+.admin-demo-bar{
+  flex:none;background:var(--warn-bg);border:1px solid var(--warn-border);color:var(--warn-text);
+  border-radius:var(--radius-sm);padding:9px 13px;font-size:13px;
+}
+.plugin-grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(340px,1fr))}
+
+/* ---- 插件卡（管理页内） ---- */
+.plugin{border:1px solid var(--border);border-radius:var(--radius);padding:14px 16px;background:var(--panel);min-width:0}
+.plugin.off{opacity:.72}
+.plugin-h{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px}
 .plugin-h b{font-size:15px}
 .plugin-h code{font-size:12px;color:var(--muted);background:var(--bg);border-radius:5px;padding:2px 6px}
 .plugin-h .ver{font-size:12px;color:var(--faint)}
 .role-badges{display:flex;gap:5px;flex-wrap:wrap;margin-left:auto}
+.toggle{
+  position:relative;width:40px;height:22px;border-radius:11px;background:var(--faint);
+  border:none;padding:0;cursor:pointer;flex:none;transition:background .15s;
+}
+.toggle::after{
+  content:"";position:absolute;left:3px;top:3px;width:16px;height:16px;border-radius:50%;
+  background:#fff;box-shadow:0 1px 3px rgba(29,33,41,.25);transition:left .15s;
+}
+.toggle.on{background:var(--ok)}
+.toggle.on::after{left:21px}
+.plugin-meta{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12.5px;color:var(--muted);margin-bottom:10px}
+.plugin-err{color:var(--danger);font-size:12.5px;margin-bottom:10px;word-break:break-word}
+.plugin-probe{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px;min-height:30px}
 .field{display:flex;flex-direction:column;gap:4px;margin-bottom:12px}
 .field-t{font-size:13px;font-weight:600}
 .field-t .pw{font-style:normal;font-weight:400;color:var(--muted);font-size:12px}
@@ -348,6 +399,8 @@ a{color:var(--accent-text)}
 /* ============ 移动端 ============ */
 @media (max-width:900px){
   .topbar{flex-wrap:wrap;padding:10px 12px;gap:8px}
+  .navbar{padding:5px 12px;gap:2px}
+  .nav-tab{padding:0 13px;font-size:13px}
   .brand-sub{display:none}
   .entry{order:3;flex-basis:100%;max-width:none}
   .top-actions{margin-left:auto}
@@ -358,6 +411,10 @@ a{color:var(--accent-text)}
   .wall{grid-template-columns:repeat(auto-fill,minmax(152px,1fr));gap:10px}
   .card-desc{display:none}
   .drawer{width:100vw}
+  .admin-head{padding:10px 12px;gap:8px}
+  .admin-head .sub{display:none}
+  .admin-body{padding:12px}
+  .plugin-grid{grid-template-columns:1fr}
   .ai-panel{
     position:fixed;top:0;right:0;bottom:0;width:min(92vw,360px);z-index:56;margin-right:0!important;
     transform:translateX(105%);transition:transform .28s cubic-bezier(.2,.8,.3,1);box-shadow:var(--shadow-lg);
@@ -388,16 +445,16 @@ a{color:var(--accent-text)}
     </div>
     <button id="entryGo" class="btn primary" type="submit">开始</button>
   </form>
-  <div class="top-actions">
-    <button id="btnPlugins" class="btn ghost" type="button">源设置</button>
-  </div>
 </header>
+
+<!-- ============ 主导航（四视图：首页/房子/车子/管理，JS 按可用源渲染） ============ -->
+<nav id="navBar" class="navbar" aria-label="主导航"></nav>
 
 <!-- ============ 筛选条 ============ -->
 <div id="filterBar" class="filterbar"></div>
 
 <!-- ============ 主体：墙 + AI 面板 ============ -->
-<div class="app-body">
+<div class="app-body" id="appBody">
   <main id="wallScroll" class="wall-scroll">
     <div id="wall" class="wall"></div>
   </main>
@@ -442,30 +499,33 @@ a{color:var(--accent-text)}
   </div>
 </div>
 
-<!-- ============ 源设置浮层 ============ -->
-<div id="pluginsWrap" class="overlay" hidden>
-  <div class="overlay-card plugins-card">
-    <div class="ov-head">
-      <b>源设置</b><span class="sub">插件声明了能力位，对应功能才会出现</span>
-      <span class="fgrow"></span>
-      <button class="icon-btn" type="button" id="plClose" title="关闭" aria-label="关闭">✕</button>
-    </div>
-    <div class="ov-body" id="pluginsBody"></div>
-    <div class="ov-foot">
-      <span style="flex:1;font-size:12px;color:var(--muted)">凭据仅存本机 data/plugin-config.json</span>
-      <button class="btn" type="button" id="btnReload">重载插件</button>
-    </div>
+<!-- ============ 管理视图（SPA 内页：墙区隐藏、管理区占满；顶栏「管理」或返回钮切换） ============ -->
+<section id="adminView" class="admin-view" hidden>
+  <div class="admin-head">
+    <b>管理</b>
+    <span class="sub">源插件 · 启停 / 凭据 / 探活（凭据仅存本机 data/plugin-config.json）</span>
+    <span class="fgrow" style="flex:1"></span>
+    <button id="btnBackWall" class="btn" type="button">← 返回墙</button>
+    <button id="btnReloadPlugins" class="btn" type="button">重载插件</button>
   </div>
-</div>
+  <div class="admin-body">
+    <div id="adminDemoBar" class="admin-demo-bar" hidden>
+      服务未启动（node server.js）——当前为演示模式：以下为演示插件卡，启停与配置需启动后端并刷新后可用。
+    </div>
+    <div id="adminGrid" class="plugin-grid"></div>
+  </div>
+</section>
 
 <!-- ============ 灯箱 / Toast ============ -->
 <div id="lightbox" class="lightbox" hidden><img id="lightboxImg" alt="放大查看"></div>
 <div id="toastWrap" class="toast-wrap"></div>
 
+<!-- 本地内置（vendor/gsap.min.js），离线可开；载不上时页面照常工作，动效静默降级 -->
+<script src="vendor/gsap.min.js"></script>
 <script>
 'use strict';
 /* =====================================================================
- * Fathom 前端 v1 —— 单文件、原生 JS、零构建、零 CDN（离线可开）
+ * Fathom 前端 v1 —— 单文件、原生 JS、零构建；GSAP 本地内置 vendor/gsap.min.js（离线可开）
  * 工位 D-02 · 契约对齐 docs/立项.md §3 / plugins/base.js
  * ===================================================================== */
 
@@ -512,8 +572,59 @@ function toast(msg, type) {
   el.className = 'toast' + (type ? ' ' + type : '');
   el.textContent = msg;
   $('toastWrap').appendChild(el);
-  setTimeout(() => { el.style.opacity = '0'; el.style.transition = 'opacity .3s'; }, 2600);
-  setTimeout(() => el.remove(), 3000);
+  setTimeout(() => {
+    if (animOk()) gsap.to(el, { y: 8, autoAlpha: 0, duration: 0.25, ease: 'power2.in', onComplete: () => el.remove() });
+    else { el.style.opacity = '0'; el.style.transition = 'opacity .3s'; setTimeout(() => el.remove(), 320); }
+  }, 2600);
+}
+
+/* =====================================================================
+ * 动效（GSAP 渐进增强）：vendor/gsap.min.js 没载上 / 用户开了「减少动态」
+ * → animOk() 为假，一切照旧只是不动。原则：只动 transform/opacity，
+ * 入场结束 clearProps 交还给 CSS（hover 过渡不受污染）。
+ * ===================================================================== */
+const REDUCE_MQ = window.matchMedia('(prefers-reduced-motion: reduce)');
+const animOk = () => !!window.gsap && !REDUCE_MQ.matches;
+
+/* 墙入场：wall 全量重排（首屏/切筛选）→ 整墙波次浮现；
+ * 轮询每 5s 整墙重建 → 只弹没见过的新卡（WALL_SEEN 记账），老卡不闪 */
+const WALL_SEEN = new Set();
+function cardEnter(targets, pop) {
+  if (!targets.length) return;
+  targets.forEach((c) => c.classList.add('entering'));
+  gsap.from(targets, pop
+    ? { scale: 0.9, y: 16, autoAlpha: 0, duration: 0.45, ease: 'back.out(1.8)', stagger: 0.06,
+        clearProps: 'all', onComplete: () => targets.forEach((c) => c.classList.remove('entering')) }
+    : { y: 26, autoAlpha: 0, duration: 0.5, ease: 'power3.out',
+        stagger: Math.min(0.035, 0.45 / targets.length),   // 卡多了收口，整波封顶 ~1s
+        clearProps: 'all', onComplete: () => targets.forEach((c) => c.classList.remove('entering')) });
+}
+function animateWall(full) {
+  const cards = Array.from($('wall').querySelectorAll('.card'));
+  if (!cards.length) {
+    WALL_SEEN.clear();
+    const emp = $('wall').querySelector('.wall-empty');
+    if (emp && animOk()) gsap.from(emp, { y: 12, autoAlpha: 0, duration: 0.4, ease: 'power2.out', clearProps: 'all' });
+    return;
+  }
+  if (full) WALL_SEEN.clear();
+  const fresh = cards.filter((c) => !WALL_SEEN.has(c.dataset.id));
+  cards.forEach((c) => WALL_SEEN.add(c.dataset.id));
+  if (!animOk()) return;
+  if (full) cardEnter(cards, false);
+  else if (fresh.length) cardEnter(fresh, true);
+}
+
+/* 浮层壳弹出（解析预览） */
+function popOverlay(wrapId) {
+  const card = document.querySelector('#' + wrapId + ' .overlay-card');
+  if (card && animOk()) gsap.fromTo(card, { scale: 0.96, y: 10, autoAlpha: 0 },
+    { scale: 1, y: 0, autoAlpha: 1, duration: 0.24, ease: 'power2.out', clearProps: 'all' });
+}
+/* 容器内分节浮现（预览候选组 / 管理页插件卡） */
+function staggerIn(sel, root) {
+  const els = (root || document).querySelectorAll(sel);
+  if (els.length && animOk()) gsap.from(els, { y: 14, autoAlpha: 0, duration: 0.35, ease: 'power2.out', stagger: 0.06, clearProps: 'all' });
 }
 
 /* ---------- 封面占位（纯离线 SVG data URI） ---------- */
@@ -558,6 +669,8 @@ const S = {
   selected: new Set(),
   drawerId: null,
   pollTimer: null,
+  view: 'home',           // 四视图：home/house/car（admin 走 adminOpen）
+  adminOpen: false,       // 管理视图（墙区隐藏）
 };
 const PREVIEW = new Map();   // 候选 key -> item（resolve 结果）
 const PREVIEW_SEL = new Set();
@@ -578,15 +691,15 @@ async function api(path, opts) {
   return body;
 }
 
-/* ---------- 能力位（台账 43：声明了才可见） ---------- */
-const hasRole = (role) => S.plugins.some((p) => (p.roles || []).includes(role));
+/* ---------- 能力位（台账 43：声明了才可见；启停闸：停用的源不算可用能力位） ---------- */
+const hasRole = (role) => S.plugins.some((p) => p.enabled !== false && (p.roles || []).includes(role));
 function pluginName(id) {
   const p = S.plugins.find((x) => x.id === id);
   return (p && p.name) || id || '未知源';
 }
 function declaredKinds() {
   const set = new Set();
-  S.plugins.forEach((p) => (p.kinds || []).forEach((k) => set.add(k)));
+  viewPlugins().forEach((p) => (p.kinds || []).forEach((k) => set.add(k)));   // 形态位按分区内的源算
   return [...set];
 }
 function normPlugins(d) {
@@ -598,6 +711,9 @@ function normPlugins(d) {
     configSchema: p.configSchema && typeof p.configSchema === 'object' ? p.configSchema : null,
     fieldHints: Array.isArray(p.fieldHints) ? p.fieldHints : [],
     hasProbe: !!p.hasProbe,
+    enabled: p.enabled !== false,                                   // 启停闸（缺省 true）
+    itemCount: Number(p.itemCount) || 0,                            // 本源已落库条目数
+    lastError: (p.lastError && typeof p.lastError === 'object') ? p.lastError : null,   // 最近解析报错
   }));
 }
 const normItems = (d) => Array.isArray(d) ? d : (d && d.items) || [];
@@ -695,11 +811,29 @@ DEMO_ITEMS.forEach((it, i) => {
 });
 
 /* =====================================================================
- * 墙：筛选 / 渲染 / 收藏 / 多选
+ * 墙：视图分区 / 筛选 / 渲染 / 收藏 / 多选
  * ===================================================================== */
+/* 四视图的源组映射（首页=全部）。域词暂住前端；后续要通用化可挪成插件声明位。
+ * 分区 tab 只在该组至少有一个已启用源时出现（能力位思路：声明了才可见）。 */
+const NAV_DEFS = [
+  { id: 'home', label: '首页' },
+  { id: 'house', label: '房子', sources: ['house'] },
+  { id: 'car', label: '车子', sources: ['dongchedi', 'guazi'] },
+];
+const viewDef = () => NAV_DEFS.find((v) => v.id === S.view) || NAV_DEFS[0];
+const viewSources = () => viewDef().sources || null;   // home → null（不限源）
+const viewPlugins = () => { const g = viewSources(); return g ? S.plugins.filter((p) => g.includes(p.id)) : S.plugins; };
+const viewItems = () => { const g = viewSources(); return g ? S.items.filter((it) => g.includes(it.source)) : S.items; };
+const navAvailable = (id) => {
+  const v = NAV_DEFS.find((x) => x.id === id);
+  return !v.sources || S.plugins.some((p) => p.enabled !== false && v.sources.includes(p.id));
+};
+
 function filteredItems() {
   const f = S.filters;
+  const grp = viewSources();
   return S.items.filter((it) => {
+    if (grp && !grp.includes(it.source)) return false;
     if (f.source && it.source !== f.source) return false;
     if (f.kind && it.kind !== f.kind) return false;
     if (f.tag) {
@@ -712,7 +846,7 @@ function filteredItems() {
 }
 function allTags() {
   const freq = new Map();
-  S.items.forEach((it) => {
+  viewItems().forEach((it) => {   // 标签跟着分区走：别拿别区的标签筛本区
     const tags = (it.ai && Array.isArray(it.ai.tags)) ? it.ai.tags : [];
     tags.forEach((t) => freq.set(t, (freq.get(t) || 0) + 1));
   });
@@ -726,10 +860,13 @@ function renderFilterBar() {
   const kinds = declaredKinds();
   const tags = allTags();
   let scroll = '';
-  scroll += '<div class="fgroup"><span class="flabel">源</span>' +
-    chipHtml('全部', !S.filters.source, 'data-f="source" data-v=""') +
-    S.plugins.map((p) => chipHtml(p.name, S.filters.source === p.id, 'data-f="source" data-v="' + esc(p.id) + '"')).join('') +
-    '</div>';
+  const srcs = viewPlugins();
+  if (srcs.length > 1) {   // 单源分区（如房子）不出「源」组，纯占位
+    scroll += '<div class="fgroup"><span class="flabel">源</span>' +
+      chipHtml('全部', !S.filters.source, 'data-f="source" data-v=""') +
+      srcs.map((p) => chipHtml(p.name, S.filters.source === p.id, 'data-f="source" data-v="' + esc(p.id) + '"')).join('') +
+      '</div>';
+  }
   if (kinds.length) {
     scroll += '<span class="fsep"></span><div class="fgroup"><span class="flabel">形态</span>' +
       chipHtml('全部', !S.filters.kind, 'data-f="kind" data-v=""') +
@@ -784,11 +921,13 @@ function bindCoverFallback() {
     }, { once: true });
   });
 }
-function renderWall() {
+function renderWall(anim) {
   const list = filteredItems();
   const wall = $('wall');
   if (!list.length) {
-    wall.innerHTML = '<div class="wall-empty"><div class="big">墙还是空的</div>' +
+    const vd = viewDef();
+    wall.innerHTML = '<div class="wall-empty"><div class="big">' +
+      (S.view !== 'home' ? vd.label + '分区还是空的' : '墙还是空的') + '</div>' +
       (S.demo
         ? '服务未启动，当前为演示数据——运行 node server.js 后刷新页面即可接入真实数据。'
         : '在顶部贴一个链接或输入关键词，解析后采集，内容就会落在这面墙上。') + '</div>';
@@ -796,8 +935,9 @@ function renderWall() {
   }
   wall.innerHTML = list.map(cardHtml).join('');
   bindCoverFallback();
+  animateWall(anim === 'full');   // full=首屏/切筛选整墙波次；默认 quiet=只弹新卡
 }
-function renderAll() { renderFilterBar(); renderWall(); updateAiSelInfo(); }
+function renderAll(anim) { renderFilterBar(); renderWall(anim); updateAiSelInfo(); }
 
 async function refreshItems(silent) {
   if (S.demo) { S.items = DEMO_ITEMS.slice(); return; }
@@ -818,7 +958,14 @@ async function toggleStar(id, el) {
     catch (e) { toast('收藏失败：' + e.message, 'error'); return; }
   }
   it.starred = !it.starred;
-  if (el) { el.classList.toggle('on', it.starred); el.title = it.starred ? '取消收藏' : '收藏'; }
+  if (el) {
+    el.classList.toggle('on', it.starred); el.title = it.starred ? '取消收藏' : '收藏';
+    if (animOk()) {   // 星标回弹：摘掉 CSS transform 过渡防抢，弹完交还
+      el.style.transition = 'none';
+      gsap.fromTo(el, { scale: 0.55 }, { scale: 1, duration: 0.4, ease: 'back.out(3)', clearProps: 'all',
+        onComplete: () => { el.style.transition = ''; } });
+    }
+  }
   renderFilterBar();
   if (S.filters.starred) renderWall();
 }
@@ -851,6 +998,10 @@ function openDrawer(id) {
   S.drawerId = id;
   renderDrawer(it);
   $('drawer').classList.add('open');
+  if (animOk()) {   // 面板滑入后，头/正文各节/脚顺次从右侧跟进（只在此处播；轮询刷抽屉不重播）
+    gsap.from('#drawer .drawer-head, #drawer .drawer-body > div, #drawer .drawer-foot',
+      { x: 18, autoAlpha: 0, duration: 0.32, ease: 'power2.out', stagger: 0.045, clearProps: 'all' });
+  }
   $('drawer').setAttribute('aria-hidden', 'false');
   $('drawerDim').hidden = false;
   requestAnimationFrame(() => $('drawerDim').classList.add('show'));
@@ -942,6 +1093,8 @@ function renderDrawer(it) {
 function openLightbox(src) {
   $('lightboxImg').src = src;
   $('lightbox').hidden = false;
+  if (animOk()) gsap.fromTo('#lightboxImg', { scale: 0.92, autoAlpha: 0 },
+    { scale: 1, autoAlpha: 1, duration: 0.28, ease: 'power3.out', clearProps: 'all' });
 }
 
 /* =====================================================================
@@ -982,7 +1135,7 @@ function entryPlaceholder() {
   if (hasS && hasP) return '贴链接解析，或输入关键词搜索…';
   if (hasP) return '贴链接解析（暂无支持关键词搜索的源）…';
   if (hasS) return '输入关键词搜索（暂无支持贴链解析的源）…';
-  return '暂无可用源插件，请到「源设置」确认…';
+  return '暂无可用源插件，请到「管理」确认…';
 }
 
 /* ---------- 解析预览浮层 ---------- */
@@ -992,6 +1145,7 @@ function openPreviewLoading(inputText) {
   $('pvBody').innerHTML = '<div class="loading-note"><span class="spin"></span>正在解析，受控抓取可能需要十几秒…</div>';
   $('pvFoot').style.display = 'none';
   $('previewWrap').hidden = false;
+  popOverlay('previewWrap');
 }
 function closePreview() { $('previewWrap').hidden = true; }
 function oneLine(it) {
@@ -1045,6 +1199,7 @@ function renderPreview(data) {
       '<div class="pv-grid">' + cards + '</div></section>';
   }).join('');
   bindCandFallback();
+  staggerIn('#pvBody .pv-group');   // 解析结果逐源浮现
   $('pvFoot').style.display = '';
   updatePvCount();
 }
@@ -1270,11 +1425,21 @@ function setAiPanel(open) {
 }
 
 /* =====================================================================
- * 源设置弹窗：GET /api/plugins → configSchema 数据驱动表单
+ * 管理页（SPA 内视图）：插件启停 / 凭据表单 / 探活 / 条目数 / 最近报错
+ * 数据源：GET /api/plugins（enabled/itemCount/lastError）+ 各卡 GET config 回填
  * ===================================================================== */
-function pluginFormHtml(p) {
+function pluginCardHtml(p) {
+  const enabled = p.enabled !== false;
   const roles = p.roles.map((r) => '<span class="badge">' + esc(ROLE_LABELS[r] || r) + '</span>').join('');
   const kinds = p.kinds.map((k) => '<span class="badge src">' + esc(kindLabel(k)) + '</span>').join('');
+  const err = (p.lastError && p.lastError.error)
+    ? '<div class="plugin-err">最近解析报错：' + esc(p.lastError.error) +
+      (p.lastError.at ? '（' + esc(String(p.lastError.at).replace('T', ' ').slice(0, 19)) + '）' : '') + '</div>'
+    : '';
+  const probeRow = p.hasProbe
+    ? '<div class="plugin-probe"><button class="btn sm ghost" type="button" data-probe="' + esc(p.id) + '">检测登录态</button>' +
+      '<span class="probe-state hint"></span></div>'
+    : '';
   let form;
   const schema = p.configSchema;
   if (!schema || !Object.keys(schema).length) {
@@ -1293,33 +1458,27 @@ function pluginFormHtml(p) {
     }).join('');
     form = '<form data-id="' + esc(p.id) + '">' + fields +
       '<div class="form-foot"><button class="btn sm primary" type="submit">保存</button>' +
-      (p.hasProbe ? '<button class="btn sm ghost" type="button" data-probe="' + esc(p.id) + '">检测登录态</button>' +
-        '<span class="probe-state"></span>' : '') +
       '<span class="save-state"></span></div></form>';
   }
-  return '<section class="plugin">' +
+  return '<section class="plugin' + (enabled ? '' : ' off') + '" data-id="' + esc(p.id) + '">' +
     '<div class="plugin-h"><b>' + esc(p.name) + '</b><code>' + esc(p.id) + '</code>' +
     (p.version ? '<span class="ver">v' + esc(p.version) + '</span>' : '') +
-    '<span class="role-badges">' + roles + kinds + '</span></div>' + form + '</section>';
+    '<span class="role-badges">' + roles + kinds + '</span>' +
+    '<button type="button" class="toggle' + (enabled ? ' on' : '') + '" data-toggle="' + esc(p.id) +
+    '" role="switch" aria-checked="' + enabled + '" aria-label="启停该源" title="' + (enabled ? '停用该源（不再参与解析与采集）' : '启用该源') + '"></button>' +
+    '</div>' +
+    '<div class="plugin-meta"><span>条目 ' + (p.itemCount || 0) + ' 条</span>' +
+    (enabled ? '' : '<span class="badge">已停用</span>') + '</div>' +
+    err + probeRow + form + '</section>';
 }
-async function openPlugins() {
-  if (S.demo) { toast('服务未启动（node server.js），演示模式无源设置', 'warn'); return; }
-  $('pluginsWrap').hidden = false;
-  const body = $('pluginsBody');
-  body.innerHTML = '<div class="loading-note"><span class="spin"></span>读取插件清单…</div>';
-  let list;
-  try {
-    list = normPlugins(await api('/api/plugins'));
-  } catch (e) {
-    body.innerHTML = '<div class="empty-note">读取失败：' + esc(e.message) + '</div>';
-    return;
-  }
-  if (!list.length) { body.innerHTML = '<div class="empty-note">没有已装载的源插件</div>'; return; }
-  body.innerHTML = list.map(pluginFormHtml).join('');
-  list.forEach(async (p) => {
-    const form = body.querySelector('form[data-id="' + CSS.escape(p.id) + '"]');
-    if (!form) return;
-    let cfg = {};
+/* 每卡异步补：已存配置回填表单 + 探活状态行（演示模式没有后端，跳过） */
+async function fillPluginCard(p) {
+  if (S.demo) return;
+  const sec = $('adminGrid').querySelector('.plugin[data-id="' + CSS.escape(p.id) + '"]');
+  if (!sec) return;
+  const form = sec.querySelector('form[data-id]');
+  let cfg = {};
+  if (form) {
     try {
       const d = await api('/api/plugins/' + encodeURIComponent(p.id) + '/config');
       cfg = (d && d.config) || d || {};
@@ -1333,9 +1492,74 @@ async function openPlugins() {
         if (def.default !== undefined) inp.value = String(def.default);
       }
     });
-    const pst = form.querySelector('.probe-state');
-    if (pst) renderProbeState(pst, cfg._cookieStatus);
-  });
+  }
+  const pst = sec.querySelector('.probe-state');
+  if (pst) renderProbeState(pst, cfg._cookieStatus);
+}
+/* ---------- 主导航：渲染 / 切换（换分区=整墙波次重排） ---------- */
+function renderNav() {
+  const tabs = NAV_DEFS.filter((v) => navAvailable(v.id)).map((v) =>
+    '<button type="button" class="nav-tab' + (S.view === v.id && !S.adminOpen ? ' on' : '') +
+    '" data-view="' + v.id + '">' + v.label + '</button>'
+  ).join('');
+  $('navBar').innerHTML = tabs + '<span class="fgrow"></span>' +
+    '<button type="button" class="nav-tab' + (S.adminOpen ? ' on' : '') + '" data-view="admin">管理</button>';
+}
+/* 只换地址栏不进历史栈：回退键不刷出一串中间态 */
+function setHash(h) {
+  try { history.replaceState(null, '', h || location.pathname + location.search); } catch (e) { /* file:// 下无碍 */ }
+}
+function switchView(id) {
+  if (id === 'admin') { S.adminOpen ? closeAdmin() : openAdmin(); return; }
+  if (!navAvailable(id)) id = 'home';
+  if (S.adminOpen) closeAdmin();
+  if (S.view === id) return;
+  S.view = id;
+  S.filters.source = '';   // 源筛选不跨分区
+  try { localStorage.setItem('fathom-view', id); } catch (e) { /* 隐私模式无碍 */ }
+  renderNav();
+  renderAll('full');   // 换分区=整墙波次（GSAP）
+  setHash(id === 'home' ? '' : '#' + id);
+}
+function renderAdmin() {
+  $('adminDemoBar').hidden = !S.demo;
+  const grid = $('adminGrid');
+  if (!S.plugins.length) { grid.innerHTML = '<div class="empty-note">没有已装载的源插件</div>'; return; }
+  grid.innerHTML = S.plugins.map(pluginCardHtml).join('');
+  staggerIn('#adminGrid .plugin');
+  S.plugins.forEach(fillPluginCard);
+}
+/* 单卡刷新（启停后）：不动其他卡的未保存表单 */
+function refreshAdminCard(id) {
+  const p = S.plugins.find((x) => x.id === id);
+  const old = $('adminGrid').querySelector('.plugin[data-id="' + CSS.escape(id) + '"]');
+  if (!p || !old) { renderAdmin(); return; }
+  old.outerHTML = pluginCardHtml(p);
+  fillPluginCard(p);
+}
+/* 视图切换：墙区隐藏 / 管理区占满；再点顶栏「管理」或返回钮回墙 */
+function openAdmin() {
+  if (S.adminOpen) return;
+  S.adminOpen = true;
+  closeDrawer();
+  closePreview();
+  $('filterBar').hidden = true;
+  $('appBody').hidden = true;
+  $('aiTab').hidden = true;
+  $('adminView').hidden = false;
+  renderAdmin();
+  renderNav();
+  setHash('#admin');
+}
+function closeAdmin() {
+  if (!S.adminOpen) return;
+  S.adminOpen = false;
+  $('adminView').hidden = true;
+  $('filterBar').hidden = false;
+  $('appBody').hidden = false;
+  $('aiTab').hidden = $('aiPanel').classList.contains('open');
+  renderNav();
+  setHash(S.view === 'home' ? '' : '#' + S.view);
 }
 /* 登录态状态行（插件声明探活才有）：健康绿/失效红+原因 */
 function renderProbeState(el, st) {
@@ -1346,7 +1570,10 @@ function renderProbeState(el, st) {
     (st.ok && st.note ? ' · ' + st.note : '') + (!st.ok && st.error ? ' · ' + st.error : '');
 }
 async function probePlugin(id) {
-  const el = document.querySelector('form[data-id="' + CSS.escape(id) + '"] .probe-state');
+  if (S.demo) { toast('演示模式：探活需启动后端（node server.js）', 'warn'); return; }
+  const p = S.plugins.find((x) => x.id === id);
+  if (p && p.enabled === false) { toast('该源已停用，先启用再检测登录态', 'warn'); return; }
+  const el = $('adminGrid').querySelector('.plugin[data-id="' + CSS.escape(id) + '"] .probe-state');
   if (!el) return;
   el.style.color = 'var(--muted)'; el.textContent = '检测中…';
   try {
@@ -1358,7 +1585,6 @@ async function probePlugin(id) {
     el.style.color = 'var(--danger)'; el.textContent = '检测失败：' + e.message;
   }
 }
-function closePlugins() { $('pluginsWrap').hidden = true; }
 async function savePluginConfig(form) {
   const id = form.dataset.id;
   const values = {};
@@ -1377,15 +1603,30 @@ async function savePluginConfig(form) {
   }
   setTimeout(() => { state.textContent = ''; }, 2500);
 }
+/* 启停：POST /api/plugins/{id}/enabled，落盘即生效（服务端不需 reload） */
+async function setPluginEnabled(id, on) {
+  if (S.demo) { toast('演示模式：启停需启动后端（node server.js）', 'warn'); return; }
+  try {
+    await api('/api/plugins/' + encodeURIComponent(id) + '/enabled', { method: 'POST', body: JSON.stringify({ enabled: on }) });
+    const p = S.plugins.find((x) => x.id === id);
+    if (p) p.enabled = on;
+    toast(on ? '已启用「' + pluginName(id) + '」' : '已停用「' + pluginName(id) + '」——该源不再参与解析与采集');
+    refreshAdminCard(id);
+    renderFilterBar();
+    updateEntryHint();
+  } catch (e) { toast('启停失败：' + e.message, 'error'); }
+}
 async function reloadPlugins() {
+  if (S.demo) { toast('演示模式：重载需启动后端（node server.js）', 'warn'); return; }
   try {
     await api('/api/plugins/reload', { method: 'POST' });
   } catch (e) { toast('重载失败：' + e.message, 'error'); return; }
   try { S.plugins = normPlugins(await api('/api/plugins')); } catch (e) { /* 保持原清单 */ }
   renderFilterBar();
+  renderNav();   // 启停后分区可见性可能变（组内全停 → 分区隐藏）
   updateEntryHint();
+  if (S.adminOpen) renderAdmin();
   toast('插件已重载');
-  openPlugins();
 }
 
 /* =====================================================================
@@ -1395,7 +1636,10 @@ function wireEvents() {
   $('entryForm').addEventListener('submit', onEntrySubmit);
   $('entryInput').addEventListener('input', updateEntryHint);
 
-  $('btnPlugins').addEventListener('click', openPlugins);
+  $('navBar').addEventListener('click', (e) => {
+    const t = e.target.closest('.nav-tab[data-view]');
+    if (t) switchView(t.dataset.view);
+  });
 
   $('filterBar').addEventListener('click', (e) => {
     const btn = e.target.closest('.chip[data-f]');
@@ -1404,7 +1648,7 @@ function wireEvents() {
     if (f === 'starred') S.filters.starred = !S.filters.starred;
     else if (f === 'selectMode') setSelectMode(!S.selectMode);
     else S.filters[f] = btn.dataset.v || '';
-    renderAll();
+    renderAll('full');   // 切筛选=用户主动重排墙，整墙波次反馈
   });
 
   $('wall').addEventListener('click', (e) => {
@@ -1473,19 +1717,24 @@ function wireEvents() {
   });
   $('pvCollect').addEventListener('click', collectSelected);
 
-  $('plClose').addEventListener('click', closePlugins);
-  $('pluginsWrap').addEventListener('click', (e) => { if (e.target === $('pluginsWrap')) closePlugins(); });
-  $('pluginsBody').addEventListener('submit', (e) => {
+  $('btnBackWall').addEventListener('click', closeAdmin);
+  $('btnReloadPlugins').addEventListener('click', reloadPlugins);
+  $('adminGrid').addEventListener('submit', (e) => {
     const form = e.target.closest('form[data-id]');
     if (!form) return;
     e.preventDefault();
     savePluginConfig(form);
   });
-  $('pluginsBody').addEventListener('click', (e) => {
+  $('adminGrid').addEventListener('click', (e) => {
+    const tgl = e.target.closest('button[data-toggle]');
+    if (tgl) {
+      const p = S.plugins.find((x) => x.id === tgl.dataset.toggle);
+      setPluginEnabled(tgl.dataset.toggle, !(p && p.enabled !== false));
+      return;
+    }
     const btn = e.target.closest('button[data-probe]');
     if (btn) probePlugin(btn.dataset.probe);
   });
-  $('btnReload').addEventListener('click', reloadPlugins);
 
   $('aiClose').addEventListener('click', () => setAiPanel(false));
   $('aiTab').addEventListener('click', () => setAiPanel(true));
@@ -1501,7 +1750,7 @@ function wireEvents() {
     if (e.key !== 'Escape') return;
     if (!$('lightbox').hidden) { $('lightbox').hidden = true; $('lightboxImg').src = ''; return; }
     if (!$('previewWrap').hidden) { closePreview(); return; }
-    if (!$('pluginsWrap').hidden) { closePlugins(); return; }
+    if (S.adminOpen) { closeAdmin(); return; }
     if ($('drawer').classList.contains('open')) { closeDrawer(); return; }
     if (S.selectMode) setSelectMode(false);
   });
@@ -1515,18 +1764,30 @@ async function boot() {
     S.demo = false;
   } catch (e) {
     S.demo = true;
-    S.plugins = DEMO_PLUGINS;
+    S.plugins = DEMO_PLUGINS.map((p) => Object.assign({}, p, {
+      enabled: true,                                                        // 演示卡默认启用（点了启停只出 toast 不改态）
+      itemCount: DEMO_ITEMS.filter((it) => it.source === p.id).length,      // 演示条目按源计数
+      lastError: null,
+      hasProbe: false,
+    }));
     $('offlineBar').hidden = false;
   }
   updateEntryHint();
+  /* 恢复上次分区（localStorage 记忆，深链 #house/#car 覆盖）；组内无可用源回落首页 */
+  let v = 'home';
+  try { v = localStorage.getItem('fathom-view') || 'home'; } catch (e) { /* 隐私模式无碍 */ }
+  if (/^#(house|car)$/.test(location.hash)) v = location.hash.slice(1);
+  S.view = navAvailable(v) ? v : 'home';
+  renderNav();
+  if (/^#admin/.test(location.hash)) openAdmin();   // 深链 #admin：直达管理视图
   if (S.demo) {
     S.items = DEMO_ITEMS.slice();
-    renderAll();
+    renderAll('full');
     return;
   }
   try {
-    await refreshItems();
-    renderAll();
+    await refreshItems(true);   // 静默取数，入场动画只交给下面这帧整墙播
+    renderAll('full');
     startPolling();
   } catch (e) {
     renderAll();

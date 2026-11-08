@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>看房雷达 · 深圳二手房聚合</title>
+<link rel="stylesheet" href="lib/leaflet.css">
 <style>
 /* ================= VaultAI 皮（App.razor :root 真相源同款令牌） ================= */
 :root {
@@ -97,13 +98,24 @@ main { display:flex; flex-direction:column; min-height:0; }
 /* ---- 列表（白卡 · 行式 · 内部滚动） ---- */
 .listwrap {
   background:var(--bg-card); border:1px solid var(--border-soft); border-radius:var(--r-card);
-  display:flex; flex-direction:column; min-height:0;
+  display:flex; flex-direction:column; min-height:0; flex:1;
 }
 .listhead {
   display:flex; align-items:center; gap:10px; padding:9px 14px; border-bottom:1px solid var(--border-soft);
   font-size:12px; color:var(--text-muted);
 }
 .listhead b { font-size:13px; color:var(--text-primary); }
+.vtabs { display:flex; gap:2px; margin-left:6px; }
+.vtab { font-size:12px; color:var(--text-muted); padding:3px 11px; border-radius:4px; transition:all var(--tr); }
+.vtab:hover { background:var(--bg-hover); }
+.vtab.on { background:var(--bg-active); color:var(--accent); font-weight:600; }
+.mapwrap { position:relative; min-height:0; display:none; flex:1; background:var(--bg-card); border:1px solid var(--border-soft); border-radius:var(--r-card); overflow:hidden; }
+#map { position:absolute; inset:0; background:#e8ece9; }
+.mapnote {
+  position:absolute; left:10px; bottom:10px; z-index:1050; background:rgba(255,255,255,.94);
+  border:1px solid var(--border); border-radius:var(--r-ctl); font-size:11px; color:var(--text-muted);
+  padding:4px 10px; box-shadow:0 2px 8px rgba(0,0,0,.08); max-width:250px;
+}
 .listhead .sel {
   margin-left:auto; font:inherit; font-size:12px; color:var(--text-secondary);
   border:1px solid var(--border); border-radius:var(--r-ctl); background:var(--bg-card);
@@ -237,9 +249,14 @@ main { display:flex; flex-direction:column; min-height:0; }
   <div class="statrow" id="tiles"></div>
 
   <div class="workspace">
-    <div class="listwrap">
+    <div style="display:flex;flex-direction:column;min-height:0;min-width:0">
+    <div class="listwrap" id="listwrap">
       <div class="listhead">
         <b id="cnt">–</b><span>套在售</span>
+        <div class="vtabs">
+          <button class="vtab on" id="vtList" onclick="setView('list')">列表</button>
+          <button class="vtab" id="vtMap" onclick="setView('map')">地图</button>
+        </div>
         <select class="sel" id="sortSel" onchange="renderRows()">
           <option value="price_asc">总价 ↑</option>
           <option value="price_desc">总价 ↓</option>
@@ -248,6 +265,11 @@ main { display:flex; flex-direction:column; min-height:0; }
         </select>
       </div>
       <div class="rows" id="rows"><div class="empty">正在加载…</div></div>
+    </div>
+    <div class="mapwrap" id="mapwrap">
+      <div id="map"></div>
+      <div class="mapnote" id="mapnote">地图加载中…</div>
+    </div>
     </div>
     <div class="side">
       <div class="sidetabs">
@@ -276,6 +298,7 @@ main { display:flex; flex-direction:column; min-height:0; }
 
 <div class="toast" id="toast"></div>
 
+
 <script>
 const $ = id => document.getElementById(id);
 const SRC = { beike:'贝壳', leyoujia:'乐有家', fang:'房天下' };
@@ -296,6 +319,9 @@ function ad(t){
 async function loadStats(){
   const s = await (await fetch('api/stats')).json();
   const total = (s.listings||[]).reduce((a,x)=>a+x.act,0);
+  window.__total = total;
+  lastDistricts = s.districts||[];
+  if(mapObj) drawBubbles(lastDistricts);
   $('htext').textContent = `${total} 套在架 · ${s.updated_at} 更新`;
   $('tiles').innerHTML = `
     <div class="stat"><span class="k">在售房源</span><span class="v">${total}<small>套</small></span><span class="d">${(s.listings||[]).map(x=>SRC[x.source]+' '+x.act).join(' · ')}</span></div>
@@ -477,6 +503,67 @@ async function poll(){
 }
 
 buildPop(); loadStats(); query(); loadXqs();
+</script>
+<script src="lib/leaflet.js"></script>
+<script>
+const DIST_COORDS = {   /* 深圳九区中心（气泡级精度足够） */
+  '南山区':[113.9302,22.5333],'福田区':[114.0557,22.5223],'罗湖区':[114.1314,22.5484],
+  '宝安区':[113.8831,22.5552],'龙岗区':[114.2474,22.7192],'龙华区':[114.0369,22.6537],
+  '盐田区':[114.2354,22.5574],'光明区':[113.9358,22.7489],'坪山区':[114.3523,22.6907]
+};
+let mapObj = null, lastDistricts = [];
+
+function setView(v){
+  $('vtList').classList.toggle('on', v==='list');
+  $('vtMap').classList.toggle('on', v==='map');
+  $('listwrap').style.display = v==='list' ? '' : 'none';
+  $('mapwrap').style.display = v==='map' ? 'block' : 'none';
+  if(v==='map'){
+    if(!mapObj) initMap();
+    else setTimeout(()=>mapObj.invalidateSize(), 60);
+  }
+}
+function initMap(){
+  mapObj = L.map('map', {attributionControl:false}).setView([22.62,114.12], 10);
+  L.tileLayer('https://wprd0{s}.is.autonavi.com/appmaptile?style=7&x={x}&y={y}&z={z}',
+    {subdomains:'1234', maxZoom:18}).addTo(mapObj);
+  drawBubbles(lastDistricts);
+  // 竞态兜底：stats 异步晚归时补画（幂等）
+  setTimeout(()=>{ if(mapObj && !mapObj.__drawn && lastDistricts.length){ drawBubbles(lastDistricts); } }, 900);
+  const unmarked = window.__total - lastDistricts.reduce((a,x)=>a+x.n,0);
+  $('mapnote').textContent = unmarked > 0
+    ? `气泡=各区在售套数，点气泡看样本 · 另有 ${unmarked} 套未标区（房天下源，小区归一后落图）`
+    : '气泡=各区在售套数，点气泡看样本房源';
+}
+function drawBubbles(ds){
+  if(!mapObj) return;
+  if(mapObj.__drawn) return;
+  mapObj.__drawn = true;
+  ds.forEach(d=>{
+    const c = DIST_COORDS[d.name]; if(!c) return;
+    L.circleMarker(c, {radius:11+Math.sqrt(d.n)*3.2, color:'#fff', weight:2, fillColor:'#0078d4', fillOpacity:.5})
+      .addTo(mapObj)
+      .bindTooltip(`${d.name} ${d.n} 套`, {direction:'top', offset:[0,-6]})
+      .on('click', async ()=>{
+        const rows = await (await fetch('api/listings?district='+encodeURIComponent(d.name)+'&limit=3')).json();
+        const top = rows.slice(0,3).map(r=>`<div>${r.community_name||''} · ${r.layout||''} · <b style="color:#ef4444">${r.total_price_wan}万</b></div>`).join('');
+        L.popup({closeButton:true, offset:[0,-8], minWidth:190})
+          .setLatLng(c)
+          .setContent(`<div style="font:12px/1.7 'Segoe UI','Microsoft YaHei',sans-serif"><b style="font-size:13px">${d.name}</b> <span style="color:#6f6f6f">${d.n} 套在售</span><div style="border-top:1px solid #ececec;margin:5px 0"></div>${top}<div style="margin-top:5px"><a href="#" onclick="pickDistrict('${d.name.replace('区','')}');return false" style="color:#0078d4">在列表中查看 →</a></div></div>`)
+          .openOn(mapObj);
+      });
+  });
+}
+async function pickDistrict(dn){
+  const btn = document.querySelector('#pDistrict .pill[data-v="'+dn+'"]');
+  if(btn) btn.classList.add('on');
+  applyPop();   // applyPop 会重读全部 pill 态并查询
+  setView('list');
+}
+(function(){
+  const want = location.hash === '#map' || new URLSearchParams(location.search).get('view') === 'map';
+  if(want){ setView('map'); setTimeout(()=>{ if(mapObj) mapObj.invalidateSize(); }, 600); }
+})();
 </script>
 </body>
 </html>

@@ -19,6 +19,7 @@ const CFG_PATH = path.join(DATA, 'config.json');
 const ITEMS_PATH = path.join(DATA, 'items.json');
 const PLUGIN_CFG_PATH = path.join(DATA, 'plugin-config.json');
 const MEDIA_DIR = path.join(DATA, 'media');
+const VENDOR_DIR = path.join(ROOT, 'vendor');   // 本地前端库（gsap），保「零 CDN 离线可开」
 
 /* ---------- 小工具 ---------- */
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -76,6 +77,18 @@ function loadPlugins() {
   return out;
 }
 const pluginById = id => plugins.find(p => p.id === id);
+
+/* 启停闸（通用，零域词）：data/plugin-config.json 各插件节 _enabled:false = 停用（缺省启用）。
+ * 装载照常全量（停用的也载入、只打标不隔离），路由面只放行启用插件：
+ * resolve 认领/扇出、collect 媒体代抓、probe 巡检、fieldHints 查询。
+ * 启停走 POST /api/plugins/{id}/enabled 落盘即生效，不需热重载。 */
+function pluginEnabled(id) { return pluginConfig(id)._enabled !== false; }
+
+/* resolve 各源报错的最近一次记录（内存 Map：pluginId→{error,at}，重启即清；成功即清位） */
+const pluginErrors = new Map();
+function notePluginError(id, e) {
+  pluginErrors.set(id, { error: String((e && e.message) || e).slice(0, 200), at: nowISO() });
+}
 
 /* ---------- 受控 fetcher 工厂：同域单飞 + ≥min_interval 间隔 + UA + cookie 注入 ---------- */
 const DEFAULT_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36';
@@ -182,6 +195,7 @@ async function runCookieProbe(mod, manual) {
 function scheduleCookieProbes() {
   const run = async () => {
     for (const mod of plugins) {
+      if (!pluginEnabled(mod.id)) continue;                          // 停用的源不巡检
       if (typeof mod.probeLogin !== 'function') continue;
       if (!(pluginConfig(mod.id).cookie || '').trim()) continue;   // 没配 cookie 的不巡
       try { await runCookieProbe(mod, false); } catch (_) { /* 巡检不许炸服务 */ }
@@ -220,6 +234,7 @@ function extFrom(url, ctype) {
 async function fetchMediaFor(item) {
   const mod = pluginById(item.source);
   if (!mod) { log('media', item.id + ' 源插件不在，跳过代抓'); return; }
+  if (!pluginEnabled(item.source)) { log('media', item.id + ' 源已停用，跳过代抓'); return; }
   if (!Array.isArray(item.media) || !item.media.length) return;
   const fetcher = makeFetcher(mod);
   const dir = path.join(MEDIA_DIR, item.source, item.id);
@@ -312,7 +327,7 @@ function extractJSON(s) {
 /* 入库加工：通用壳 + 插件 fieldHints（域知识唯一入口） */
 async function aiSummarizeItem(item) {
   const mod = pluginById(item.source);
-  const hints = (mod && Array.isArray(mod.fieldHints)) ? mod.fieldHints : [];
+  const hints = (mod && pluginEnabled(item.source) && Array.isArray(mod.fieldHints)) ? mod.fieldHints : [];
   const hintTxt = hints.length
     ? '\n可抽取的结构化字段（fields 里的 key 用下面括号前的英文，值用中文；没有把握就别编造）：' +
       hints.map(h => h.key + '（' + h.label + '）').join('、')
@@ -356,7 +371,7 @@ const STATS_CN = {
 };
 function hintLabel(source, key) {
   const mod = pluginById(source);
-  const h = mod && Array.isArray(mod.fieldHints) && mod.fieldHints.find(x => x && x.key === key);
+  const h = mod && pluginEnabled(source) && Array.isArray(mod.fieldHints) && mod.fieldHints.find(x => x && x.key === key);
   return (h && h.label) || key;
 }
 
@@ -386,27 +401,35 @@ function extractLink(text) {
 async function handleResolve(input) {
   const link = extractLink(input);
   if (link) {
-    const claimers = plugins.filter(p => p.roles.includes('parseLink') && (() => { try { return p.canHandle(link); } catch { return false; } })());
+    const claimers = plugins.filter(p => pluginEnabled(p.id) && p.roles.includes('parseLink') && (() => { try { return p.canHandle(link); } catch { return false; } })());
     if (!claimers.length) return { ok: false, error: '没有源插件认领这个链接', results: [] };
     const results = [];
     for (const p of claimers) {
       try {
         const items = await p.resolve({ input: link, mode: 'parseLink', config: pluginConfig(p.id), fetcher: makeFetcher(p) }) || [];
+        pluginErrors.delete(p.id);
         results.push({ pluginId: p.id, ok: true, items });
       } catch (e) {
+        notePluginError(p.id, e);
         results.push({ pluginId: p.id, ok: false, error: String(e && e.message || e) });
       }
     }
     return { ok: results.some(r => r.ok), results };
   }
-  /* 非链接 → 关键词，扇出所有 search 位插件；各自的错各自成条目，不连坐 */
-  const searchers = plugins.filter(p => p.roles.includes('search'));
+  /* 非链接 → 关键词，扇出所有启用的 search 位插件；各自的错各自成条目，不连坐 */
+  const searchers = plugins.filter(p => pluginEnabled(p.id) && p.roles.includes('search'));
   if (!searchers.length) return { ok: false, error: '没有可用的搜索源插件', results: [] };
   const settled = await Promise.allSettled(searchers.map(p =>
     p.resolve({ input: String(input).trim(), mode: 'search', config: pluginConfig(p.id), fetcher: makeFetcher(p) })));
-  const results = settled.map((r, i) => r.status === 'fulfilled'
-    ? { pluginId: searchers[i].id, ok: true, items: Array.isArray(r.value) ? r.value : [] }
-    : { pluginId: searchers[i].id, ok: false, error: String(r.reason && r.reason.message || r.reason) });
+  const results = settled.map((r, i) => {
+    const pid = searchers[i].id;
+    if (r.status === 'fulfilled') {
+      pluginErrors.delete(pid);
+      return { pluginId: pid, ok: true, items: Array.isArray(r.value) ? r.value : [] };
+    }
+    notePluginError(pid, r.reason);
+    return { pluginId: pid, ok: false, error: String(r.reason && r.reason.message || r.reason) };
+  });
   return { ok: true, results };
 }
 
@@ -454,9 +477,14 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'GET' && p.startsWith('/media/')) {
       return serveFile(res, path.join(MEDIA_DIR, '.' + p.slice('/media'.length)), MEDIA_DIR);
     }
+    if (req.method === 'GET' && p.startsWith('/vendor/')) {
+      return serveFile(res, path.join(VENDOR_DIR, '.' + p.slice('/vendor'.length)), VENDOR_DIR);
+    }
 
     /* 插件面 */
     if (req.method === 'GET' && p === '/api/plugins') {
+      const counts = {};   // 条目库按 source 计数
+      for (const it of loadItems()) if (it && it.source) counts[it.source] = (counts[it.source] || 0) + 1;
       return sendJSON(res, { ok: true, plugins: plugins.map(m => ({
         id: m.id, name: m.name, version: m.version || '',
         roles: m.roles, kinds: m.kinds || [],
@@ -464,6 +492,9 @@ const server = http.createServer(async (req, res) => {
         configSchema: m.configSchema || null,
         fieldHints: Array.isArray(m.fieldHints) ? m.fieldHints : [],   // 前端 fields 键显中文用
         hasProbe: typeof m.probeLogin === 'function',                  // 声明了探活的源才出「检测登录态」
+        enabled: pluginEnabled(m.id),                                  // 启停闸（缺省 true）
+        itemCount: counts[m.id] || 0,                                  // 本源已落库条目数
+        lastError: pluginErrors.get(m.id) || null,                     // 最近一次 resolve 报错（内存，无则 null）
       })) });
     }
     if (req.method === 'POST' && p === '/api/plugins/reload') {
@@ -490,9 +521,19 @@ const server = http.createServer(async (req, res) => {
         return sendJSON(res, { ok: true, id: m[1], config: saved });
       }
     }
+    if ((m = p.match(/^\/api\/plugins\/([^/]+)\/enabled$/)) && req.method === 'POST') {
+      const mod = pluginById(m[1]);
+      if (!mod) return sendJSON(res, { ok: false, error: '没有这个源插件：' + m[1] });
+      const body = await readBodyJSON(req);
+      const enabled = !!(body && body.enabled);
+      savePluginConfig(m[1], { _enabled: enabled });   // 落盘即生效（路由面每次现读），不需 reload
+      log('plugins', m[1] + (enabled ? ' 已启用' : ' 已停用'));
+      return sendJSON(res, { ok: true, id: m[1], enabled: pluginEnabled(m[1]) });
+    }
     if ((m = p.match(/^\/api\/plugins\/([^/]+)\/probe$/)) && req.method === 'POST') {
       const mod = pluginById(m[1]);
       if (!mod) return sendJSON(res, { ok: false, error: '没有这个源插件：' + m[1] });
+      if (!pluginEnabled(m[1])) return sendJSON(res, { ok: false, error: '该源已停用，先启用再检测登录态' });
       const st = await runCookieProbe(mod, true);
       return sendJSON(res, { ok: st.ok, id: m[1], status: st });
     }

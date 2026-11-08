@@ -18,6 +18,7 @@ import csv
 import datetime
 import io
 import json
+import re
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -84,8 +85,30 @@ class Handler(BaseHTTPRequestHandler):
         u = urlparse(self.path)
         q = {k: v[0] for k, v in parse_qs(u.query).items()}
         try:
-            if u.path in ("/", "/index.html"):
+            if u.path.startswith("/lib/"):
+                # 本地静态（leaflet 等）：白名单 + 类型限制
+                name = u.path[5:]
+                if "/" in name or ".." in name or not re.fullmatch(r"[A-Za-z0-9._-]+", name):
+                    self._send(403, {"error": "forbidden"})
+                    return
+                f = ROOT / "web" / "lib" / name
+                if not f.exists():
+                    self._send(404, {"error": "not found"})
+                    return
+                ctype = "application/javascript" if name.endswith(".js") else (
+                    "text/css" if name.endswith(".css") else "application/octet-stream")
+                self._send(200, f.read_bytes(), ctype)
+            elif u.path in ("/", "/index.html"):
+                # ?view=map / #map 服务端直出地图初始态（绕开一切 JS 时序）
                 html = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
+                if "view=map" in (u.query or ""):
+                    html = (
+                        html.replace('class="vtab on" id="vtList"', 'class="vtab" id="vtList"')
+                            .replace('class="vtab" id="vtMap"', 'class="vtab on" id="vtMap"')
+                            .replace('class="listwrap" id="listwrap"', 'class="listwrap" id="listwrap" style="display:none"')
+                            .replace('class="mapwrap" id="mapwrap"', 'class="mapwrap" id="mapwrap" style="display:flex"')
+                        + "\n<script>window.addEventListener('load',function(){setView('map');setTimeout(function(){if(mapObj)mapObj.invalidateSize();},400);});</script>\n"
+                    )
                 self._send(200, html.encode("utf-8"), "text/html; charset=utf-8")
             elif u.path == "/api/stats":
                 conn = connect()
