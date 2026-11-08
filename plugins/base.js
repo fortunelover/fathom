@@ -1,6 +1,6 @@
 'use strict';
 /*
- * 「看的」源插件契约 v1 —— 照 Gleaner/VaultAI 资源插件正典 JS 化
+ * Fathom 源插件契约 v1 —— 照 Gleaner/VaultAI 资源插件正典 JS 化
  * 爹 2026-11-07 拍板：源一律插件形式（参考 VaultAI）
  *
  * 一个插件 = plugins/ 下一个 .js 文件（base.js 除外），module.exports 形状：

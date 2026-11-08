@@ -1,0 +1,6 @@
+data/
+.probe/
+__pycache__/
+*.pyc
+*.db
+.probe2/

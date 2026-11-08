@@ -1,0 +1,482 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>看房雷达 · 深圳二手房聚合</title>
+<style>
+/* ================= VaultAI 皮（App.razor :root 真相源同款令牌） ================= */
+:root {
+  --bg-app:#f3f3f3; --bg-sidebar:#f9f9f9; --bg-header:#f9f9f9;
+  --bg-hover:#e9e9e9; --bg-active:#e5e5e5; --bg-card:#ffffff;
+  --text-primary:#1a1a1a; --text-secondary:#666666; --text-muted:#6f6f6f;
+  --accent:#0078d4; --accent-hover:#106ebe;
+  --border:#e0e0e0; --border-soft:#ececec;
+  --ok:#22c55e; --bad:#ef4444; --warn:#f59e0b;
+  --header-h:48px; --tr:200ms ease;
+  --r-card:8px; --r-ctl:6px;
+}
+* { box-sizing:border-box; margin:0; padding:0; }
+html,body { height:100%; overflow:hidden; }   /* 零滚动：整页不许上下滑 */
+body {
+  font-family:"Segoe UI Variable","Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+  background:var(--bg-app); color:var(--text-primary); font-size:13px; line-height:1.5;
+  font-variant-numeric:tabular-nums; display:grid; grid-template-rows:var(--header-h) 1fr;
+}
+a { color:inherit; text-decoration:none; }
+button { font:inherit; cursor:pointer; border:none; background:none; color:inherit; }
+svg { display:block; }
+
+/* ================= 头（48px） ================= */
+header {
+  display:flex; align-items:center; gap:14px; padding:0 16px;
+  background:var(--bg-header); border-bottom:1px solid var(--border); z-index:40;
+}
+.logo { display:flex; align-items:center; gap:8px; font-size:14px; font-weight:600; white-space:nowrap; }
+.logo svg { color:var(--accent); }
+.city {
+  display:inline-flex; align-items:center; gap:4px; font-size:12px; color:var(--text-secondary);
+  padding:3px 10px; border:1px solid var(--border); border-radius:999px; background:var(--bg-card);
+}
+.hspace { flex:1; }
+.hstat { display:flex; align-items:center; gap:6px; font-size:12px; color:var(--text-muted); white-space:nowrap; }
+.hstat .dot { width:7px; height:7px; border-radius:50%; background:var(--ok); }
+.btn {
+  display:inline-flex; align-items:center; gap:6px; padding:5px 13px; border-radius:var(--r-ctl);
+  font-size:12.5px; border:1px solid var(--border); background:var(--bg-card); color:var(--text-primary);
+  transition:background var(--tr), border-color var(--tr); white-space:nowrap;
+}
+.btn:hover { background:var(--bg-hover); }
+.btn:disabled { opacity:.5; cursor:default; }
+.btn-run { border-color:var(--accent); color:var(--accent); }
+
+/* ================= 搜索条（头下、主区上） ================= */
+.toolrow { display:flex; align-items:center; gap:10px; padding:10px 16px 0; }
+.search {
+  flex:1; max-width:640px; display:flex; align-items:center; gap:8px;
+  background:var(--bg-card); border:1px solid var(--border); border-radius:var(--r-ctl);
+  padding:0 4px 0 10px; height:34px; transition:border-color var(--tr);
+}
+.search:focus-within { border-color:var(--accent); }
+.search svg { color:var(--text-muted); flex:none; }
+.search input { flex:1; border:none; outline:none; font:inherit; background:transparent; color:var(--text-primary); }
+.search input::placeholder { color:#9c9c9c; }
+.go {
+  height:26px; padding:0 14px; border-radius:4px; background:var(--accent); color:#fff; font-size:12.5px;
+  transition:background var(--tr);
+}
+.go:hover { background:var(--accent-hover); }
+.chipbar { display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
+.fchip {
+  display:inline-flex; align-items:center; gap:5px; font-size:12px; color:var(--text-secondary);
+  border:1px solid var(--border); border-radius:999px; padding:3px 10px; background:var(--bg-card);
+  transition:all var(--tr);
+}
+.fchip:hover { background:var(--bg-hover); }
+.fchip i { font-style:normal; color:#9c9c9c; margin-left:2px; }
+.fchip i:hover { color:var(--bad); }
+.nlhint { font-size:12px; color:var(--text-muted); min-height:18px; padding:6px 18px 0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.nlhint b { color:var(--accent); font-weight:600; }
+
+/* ================= 统计条 ================= */
+.statrow { display:grid; grid-template-columns:repeat(4,1fr); gap:10px; padding:10px 16px 0; }
+.stat {
+  background:var(--bg-card); border:1px solid var(--border-soft); border-radius:var(--r-card);
+  padding:10px 14px; display:flex; flex-direction:column; gap:2px;
+}
+.stat .k { font-size:11.5px; color:var(--text-muted); }
+.stat .v { font-size:20px; font-weight:600; letter-spacing:-.3px; }
+.stat .v small { font-size:11.5px; font-weight:400; color:var(--text-muted); margin-left:2px; }
+.stat .d { font-size:11px; color:var(--text-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.stat.hot .v { color:var(--accent); }
+
+/* ================= 主区：列表 + 右栏（一屏，内部滚动） ================= */
+.workspace { display:grid; grid-template-columns:1fr 264px; gap:10px; padding:10px 16px 12px; min-height:0; flex:1; }
+main { display:flex; flex-direction:column; min-height:0; }
+
+/* ---- 列表（白卡 · 行式 · 内部滚动） ---- */
+.listwrap {
+  background:var(--bg-card); border:1px solid var(--border-soft); border-radius:var(--r-card);
+  display:flex; flex-direction:column; min-height:0;
+}
+.listhead {
+  display:flex; align-items:center; gap:10px; padding:9px 14px; border-bottom:1px solid var(--border-soft);
+  font-size:12px; color:var(--text-muted);
+}
+.listhead b { font-size:13px; color:var(--text-primary); }
+.listhead .sel {
+  margin-left:auto; font:inherit; font-size:12px; color:var(--text-secondary);
+  border:1px solid var(--border); border-radius:var(--r-ctl); background:var(--bg-card);
+  padding:3px 24px 3px 9px; appearance:none; outline:none; cursor:pointer;
+  background-image:url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9" viewBox="0 0 10 10"><path d="M1 3l4 4 4-4" fill="none" stroke="%236f6f6f" stroke-width="1.6" stroke-linecap="round"/></svg>');
+  background-repeat:no-repeat; background-position:right 8px center;
+}
+.rows { overflow-y:auto; flex:1; scroll-snap-type:y proximity; }
+.row { scroll-snap-align:start; }
+.row {
+  display:grid; grid-template-columns:minmax(150px,1.25fr) minmax(210px,1.6fr) minmax(120px,1fr) 118px 64px;
+  gap:10px; align-items:center; padding:10px 14px; border-bottom:1px solid var(--border-soft);
+  transition:background var(--tr); cursor:pointer;
+}
+.row:last-child { border-bottom:none; }
+.row:hover { background:var(--bg-hover); }
+.r-name { min-width:0; }
+.r-name .nm { font-size:13.5px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.r-name .loc { font-size:11.5px; color:var(--text-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.r-spec { font-size:12px; color:var(--text-secondary); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.r-tags { display:flex; gap:4px; flex-wrap:wrap; overflow:hidden; max-height:34px; }
+.tag { font-size:10.5px; padding:1.5px 7px; border-radius:4px; background:var(--bg-app); color:var(--text-secondary); white-space:nowrap; }
+.tag.sub { background:#e8f1fb; color:var(--accent); }
+.tag.ok { background:#e9f9ef; color:#15803d; }
+.tag.new { background:#e8f1fb; color:var(--accent); font-weight:600; }
+.tag.down { background:#e9f9ef; color:#15803d; font-weight:600; }
+.r-price { text-align:right; color:var(--bad); white-space:nowrap; }
+.r-price .n { font-size:16px; font-weight:700; }
+.r-price .u { font-size:11px; font-weight:400; }
+.r-price .s { display:block; font-size:10.5px; color:var(--text-muted); font-weight:400; }
+.r-src { display:flex; align-items:center; gap:5px; font-size:11px; color:var(--text-muted); }
+.r-src i { width:6px; height:6px; border-radius:50%; }
+.src-beike i { background:var(--accent); } .src-leyoujia i { background:var(--ok); } .src-fang i { background:var(--warn); }
+.empty { padding:48px 0; text-align:center; color:var(--text-muted); font-size:12.5px; }
+.empty .t { font-size:13.5px; font-weight:600; color:var(--text-secondary); margin-bottom:4px; }
+
+/* ---- 右栏（tab 三选一，同屏不双显） ---- */
+.side {
+  background:var(--bg-card); border:1px solid var(--border-soft); border-radius:var(--r-card);
+  display:flex; flex-direction:column; min-height:0;
+}
+.sidetabs { display:flex; border-bottom:1px solid var(--border-soft); }
+.sidetab {
+  flex:1; padding:8px 0; font-size:12.5px; color:var(--text-muted); text-align:center;
+  border-bottom:2px solid transparent; transition:all var(--tr);
+}
+.sidetab:hover { background:var(--bg-hover); }
+.sidetab.on { color:var(--accent); border-bottom-color:var(--accent); font-weight:600; }
+.sidebody { overflow-y:auto; flex:1; padding:12px 14px; }
+/* 区分布：单系列单色瘦条 */
+.brow { display:grid; grid-template-columns:38px 1fr 30px; gap:8px; align-items:center; padding:4px 0; cursor:default; }
+.brow .bl { font-size:11.5px; color:var(--text-secondary); white-space:nowrap; }
+.brow .tr2 { height:14px; position:relative; background:var(--bg-app); border-radius:0 3px 3px 0; overflow:visible; }
+.brow .bar { position:absolute; inset:0 auto 0 0; min-width:2px; border-radius:0 3px 3px 0; background:var(--accent); opacity:.85; }
+.brow .bv { font-size:11.5px; color:var(--text-muted); text-align:right; }
+/* 降价动态两行式 */
+.drop { padding:8px 0; border-bottom:1px solid var(--border-soft); }
+.drop:last-child { border-bottom:none; }
+.drop .r1 { display:flex; align-items:center; gap:8px; }
+.drop .cm { font-size:12.5px; font-weight:600; flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.drop .amt { font-size:12.5px; font-weight:700; color:#15803d; white-space:nowrap; }
+.drop .sub { font-size:11px; color:var(--text-muted); margin-top:1px; }
+/* 小区档案 */
+.xq { padding:8px 0; border-bottom:1px solid var(--border-soft); }
+.xq:last-child { border-bottom:none; }
+.xq .t { display:flex; align-items:baseline; gap:8px; }
+.xq .t b { font-size:12.5px; }
+.xq .t span { font-size:11px; color:var(--text-muted); margin-left:auto; white-space:nowrap; }
+.xq .d { font-size:11px; color:var(--text-muted); margin-top:1px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.sideempty { padding:28px 0; text-align:center; color:#9c9c9c; font-size:12px; }
+
+/* ================= 筛选弹层（轻量默认：默认隐藏） ================= */
+.pop {
+  position:fixed; z-index:90; top:calc(var(--header-h) + 42px); left:16px; width:380px;
+  background:var(--bg-card); border:1px solid var(--border); border-radius:var(--r-card);
+  box-shadow:0 8px 28px rgba(0,0,0,.14); padding:14px 16px; display:none;
+}
+.pop.show { display:block; }
+.pop h4 { font-size:12.5px; color:var(--text-secondary); font-weight:600; margin:10px 0 6px; }
+.pop h4:first-child { margin-top:0; }
+.pgrid { display:flex; flex-wrap:wrap; gap:6px; }
+.pill {
+  font-size:12px; color:var(--text-secondary); padding:3.5px 11px; border-radius:999px;
+  border:1px solid var(--border); background:var(--bg-card); transition:all var(--tr);
+}
+.pill:hover { background:var(--bg-hover); }
+.pill.on { background:var(--accent); border-color:var(--accent); color:#fff; }
+.pop .foot { display:flex; justify-content:space-between; margin-top:14px; }
+
+/* ================= 提示 ================= */
+.toast {
+  position:fixed; left:50%; bottom:24px; transform:translateX(-50%) translateY(8px); z-index:99;
+  background:#1a1a1a; color:#fff; font-size:12.5px; padding:9px 16px; border-radius:var(--r-ctl);
+  box-shadow:0 6px 24px rgba(0,0,0,.22); opacity:0; pointer-events:none; transition:all var(--tr); max-width:76vw;
+}
+.toast.show { opacity:1; transform:translateX(-50%) translateY(0); }
+
+@media (max-width:1000px) {
+  .workspace { grid-template-columns:1fr; }
+  .side { display:none; }
+  .statrow { grid-template-columns:repeat(2,1fr); }
+}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    <svg width="18" height="18" viewBox="0 0 26 26"><circle cx="13" cy="13" r="11" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="13" cy="13" r="2.6" fill="currentColor"/><path d="M13 1.5v4M13 20.5v4M1.5 13h4M20.5 13h4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+    看房雷达
+  </div>
+  <span class="city">📍 深圳</span>
+  <div class="hspace"></div>
+  <div class="hstat"><span class="dot" id="hdot"></span><span id="htext">加载中</span></div>
+  <button class="btn btn-run" id="crawlBtn" onclick="startCrawl()">采集</button>
+</header>
+
+<main>
+  <div class="toolrow">
+    <div class="search">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <input id="nl" placeholder="自然语言找房：南山 800万以内 三房 南北通透，近地铁" onkeydown="if(event.key==='Enter')doNl()">
+      <button class="go" onclick="doNl()">AI 找房</button>
+    </div>
+    <div class="chipbar" id="chips">
+      <button class="fchip" onclick="togglePop()">⚙ 筛选</button>
+    </div>
+  </div>
+  <div class="nlhint" id="nlhint"></div>
+
+  <div class="statrow" id="tiles"></div>
+
+  <div class="workspace">
+    <div class="listwrap">
+      <div class="listhead">
+        <b id="cnt">–</b><span>套在售</span>
+        <select class="sel" id="sortSel" onchange="renderRows()">
+          <option value="price_asc">总价 ↑</option>
+          <option value="price_desc">总价 ↓</option>
+          <option value="unit_asc">单价 ↑</option>
+          <option value="fresh">最新上架</option>
+        </select>
+      </div>
+      <div class="rows" id="rows"><div class="empty">正在加载…</div></div>
+    </div>
+    <div class="side">
+      <div class="sidetabs">
+        <button class="sidetab on" onclick="sideTab(this,'bars')">各区分布</button>
+        <button class="sidetab" onclick="sideTab(this,'drops')">降价动态</button>
+        <button class="sidetab" onclick="sideTab(this,'xqs')">小区档案</button>
+      </div>
+      <div class="sidebody" id="sb-bars"></div>
+      <div class="sidebody" id="sb-drops" style="display:none"></div>
+      <div class="sidebody" id="sb-xqs" style="display:none"></div>
+    </div>
+  </div>
+</main>
+
+<!-- 筛选弹层（默认隐藏 · 轻量默认） -->
+<div class="pop" id="pop">
+  <h4>区域</h4><div class="pgrid" id="pDistrict"></div>
+  <h4>总价</h4><div class="pgrid" id="pPrice"></div>
+  <h4>户型</h4><div class="pgrid" id="pRoom"></div>
+  <h4>朝向</h4><div class="pgrid" id="pOrient"></div>
+  <div class="foot">
+    <button class="btn" onclick="clearFilters()">重置</button>
+    <button class="btn btn-run" onclick="togglePop()">完成</button>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = id => document.getElementById(id);
+const SRC = { beike:'贝壳', leyoujia:'乐有家', fang:'房天下' };
+const DISTS = ['南山','福田','罗湖','宝安','龙岗','龙华','盐田','光明','坪山'];
+const PRICES = [['不限',null,null],['≤200万',null,200],['≤300万',null,300],['≤500万',null,500],['≤800万',null,800],['1000万+',1000,null]];
+const ROOMS = ['不限','1室','2室','3室','4室+'];
+const ORIENTS = ['不限','南','南北','东南','东','西南','北'];
+const state = { districts:new Set(), minWan:null, maxWan:null, rooms:new Set(), orient:null, rows:[] };
+
+const AD = /急卖|急售|急租|急转让|诚心出售|随时看房|拎包入住|外地人可买|首付\d*万|月供\d*千|看过来|稀缺|笋盘|低于市场|亏本|一口价|直降|仅售|抢购|速来|联系我|看房方便|业主自售|低于指导价/g;
+function ad(t){
+  let s=(t||'').replace(AD,'').replace(/[，,。;；!！~\s]+/g,' ').trim();
+  s=s.replace(/[急诚笋低价好]$/,'').trim();
+  return s.length<=3?'':s;
+}
+
+/* ---------- 头部/统计 ---------- */
+async function loadStats(){
+  const s = await (await fetch('api/stats')).json();
+  const total = (s.listings||[]).reduce((a,x)=>a+x.act,0);
+  $('htext').textContent = `${total} 套在架 · ${s.updated_at} 更新`;
+  $('tiles').innerHTML = `
+    <div class="stat"><span class="k">在售房源</span><span class="v">${total}<small>套</small></span><span class="d">${(s.listings||[]).map(x=>SRC[x.source]+' '+x.act).join(' · ')}</span></div>
+    <div class="stat hot"><span class="k">今日新上</span><span class="v">${s.today_new||0}<small>套</small></span><span class="d">新挂牌即时入库</span></div>
+    <div class="stat"><span class="k">今日调价</span><span class="v">${s.today_price||0}<small>次</small></span><span class="d">累计流水 ${s.price_log} 条</span></div>
+    <div class="stat"><span class="k">覆盖小区</span><span class="v">${s.communities||0}<small>个</small></span><span class="d">三源小区名聚合</span></div>`;
+  renderBars(s.districts||[]);
+}
+
+/* ---------- 筛选弹层 ---------- */
+function buildPop(){
+  $('pDistrict').innerHTML = DISTS.map(d=>`<button class="pill" data-k="d" data-v="${d}" onclick="tgPill(this)">${d}</button>`).join('');
+  $('pPrice').innerHTML = PRICES.map((p,i)=>`<button class="pill ${i?'':'on'}" data-k="p" data-i="${i}" onclick="tgPill(this)">${p[0]}</button>`).join('');
+  $('pRoom').innerHTML = ROOMS.map(r=>`<button class="pill ${r==='不限'?'on':''}" data-k="r" data-v="${r}" onclick="tgPill(this)">${r}</button>`).join('');
+  $('pOrient').innerHTML = ORIENTS.map(o=>`<button class="pill ${o==='不限'?'on':''}" data-k="o" data-v="${o}" onclick="tgPill(this)">${o}</button>`).join('');
+}
+function tgPill(el){
+  const k = el.dataset.k;
+  el.parentElement.querySelectorAll('.pill').forEach(p=>{
+    if(p===el) return;
+    if(k!=='d' || p.dataset.v==='不限' && false) return;
+    if(k==='d') return;           // 区域多选，其余单选
+    p.classList.remove('on');
+  });
+  if(k!=='d') el.parentElement.querySelectorAll('.pill').forEach(p=>{ if(p.dataset.i==='0'||p.dataset.v==='不限') p.classList.remove('on'); });
+  if(k==='d'){ el.classList.toggle('on'); }
+  else {
+    el.parentElement.querySelectorAll('.pill').forEach(p=>p.classList.remove('on'));
+    el.classList.add('on');
+  }
+  applyPop();
+}
+function applyPop(){
+  state.districts = new Set([...document.querySelectorAll('#pDistrict .pill.on')].map(x=>x.dataset.v));
+  const pi = document.querySelector('#pPrice .pill.on')?.dataset.i ?? 0;
+  state.minWan = PRICES[pi][1]; state.maxWan = PRICES[pi][2];
+  const rv = document.querySelector('#pRoom .pill.on')?.dataset.v ?? '不限';
+  state.rooms = rv==='不限' ? new Set() : new Set([rv]);
+  state.orient = (document.querySelector('#pOrient .pill.on')?.dataset.v ?? '不限');
+  if(state.orient==='不限') state.orient=null;
+  renderChips(); query();
+}
+function renderChips(){
+  const n = state.districts.size + (state.minWan||state.maxWan?1:0) + (state.rooms.size?1:0) + (state.orient?1:0);
+  const bar = [`<button class="fchip" onclick="togglePop()">⚙ 筛选${n?`<b style="color:var(--accent);font-weight:700">${n}</b>`:''}</button>`];
+  state.districts.forEach(d=>bar.push(`<span class="fchip">${d}<i onclick="rmChip('d','${d}')">✕</i></span>`));
+  if(state.minWan||state.maxWan) bar.push(`<span class="fchip">${state.minWan?state.minWan+'万+':'≤'+state.maxWan+'万'}<i onclick="rmChip('p')">✕</i></span>`);
+  if(state.rooms.size) bar.push(`<span class="fchip">${[...state.rooms][0]}<i onclick="rmChip('r')">✕</i></span>`);
+  if(state.orient) bar.push(`<span class="fchip">${state.orient}向<i onclick="rmChip('o')">✕</i></span>`);
+  $('chips').innerHTML = bar.join('');
+}
+function rmChip(k,v){
+  if(k==='d'){ state.districts.delete(v); document.querySelectorAll('#pDistrict .pill.on').forEach(p=>{ if(p.dataset.v===v)p.classList.remove('on'); }); }
+  if(k==='p'){ state.minWan=state.maxWan=null; document.querySelectorAll('#pPrice .pill').forEach((p,i)=>p.classList.toggle('on',i===0)); }
+  if(k==='r'){ state.rooms.clear(); document.querySelectorAll('#pRoom .pill').forEach(p=>p.classList.toggle('on',p.dataset.v==='不限')); }
+  if(k==='o'){ state.orient=null; document.querySelectorAll('#pOrient .pill').forEach(p=>p.classList.toggle('on',p.dataset.v==='不限')); }
+  renderChips(); query();
+}
+function clearFilters(){
+  document.querySelectorAll('.pop .pill.on').forEach(p=>p.classList.remove('on'));
+  document.querySelector('#pPrice .pill').classList.add('on');
+  document.querySelector('#pRoom .pill').classList.add('on');
+  document.querySelector('#pOrient .pill').classList.add('on');
+  applyPop();
+}
+function togglePop(){ $('pop').classList.toggle('show'); }
+document.addEventListener('click', e=>{ if(!$('pop').contains(e.target) && !e.target.closest('.fchip') && !e.target.closest('[onclick="togglePop()"]')) $('pop').classList.remove('show'); });
+
+/* ---------- 查询/渲染 ---------- */
+async function query(){
+  const p = new URLSearchParams();
+  if(state.districts.size) p.set('district',[...state.districts].map(d=>d+'区').join(','));
+  if(state.maxWan!=null) p.set('max_wan',state.maxWan);
+  if(state.minWan!=null) p.set('min_wan',state.minWan);
+  if(state.rooms.size) p.set('rooms',[...state.rooms].map(r=>r.replace('室','').replace('+','')).join(','));
+  if(state.orient) p.set('orient',state.orient);
+  p.set('limit',150);
+  state.rows = await (await fetch('api/listings?'+p)).json();
+  $('cnt').textContent = state.rows.length>=150?'150+':state.rows.length;
+  renderRows(); renderDrops(state.rows);
+}
+function renderRows(){
+  const rows=[...state.rows], s=$('sortSel').value;
+  if(s==='price_desc') rows.sort((a,b)=>b.total_price_wan-a.total_price_wan);
+  else if(s==='unit_asc') rows.sort((a,b)=>(a.unit_price||9e9)-(b.unit_price||9e9));
+  else if(s==='fresh') rows.sort((a,b)=>(b.first_seen||'').localeCompare(a.first_seen||''));
+  else rows.sort((a,b)=>(a.total_price_wan||9e9)-(b.total_price_wan||9e9));
+  const today=new Date().toISOString().slice(0,10);
+  $('rows').innerHTML = rows.length ? rows.map(r=>{
+    const isNew=(r.first_seen||'').startsWith(today);
+    const tags=(r.tags||'').split('；').filter(Boolean).slice(0,3).map(t=>{
+      const c=t.includes('地铁')||t.includes('米')?'sub':(t.includes('满五')||t.includes('满二')?'ok':'');
+      return `<span class="tag ${c}">${t}</span>`;
+    }).join('');
+    const tip=r.price_tip?`<span class="tag down">⬇ ${r.price_tip.replace('近期','')}</span>`:'';
+    const desc=ad(r.title);
+    const spec=[r.layout,r.area_sqm?r.area_sqm+'㎡':'',r.orientation||'',r.floor_desc||'',r.build_year?r.build_year+'年':''].filter(Boolean).join(' · ');
+    const loc=[r.district,r.bizcircle].filter(Boolean).map(x=>String(x).replace('区','')).join(' · ')||'深圳';
+    return `<div class="row" onclick="window.open('${r.url}','_blank')">
+      <div class="r-name"><div class="nm">${r.community_name||'—'}</div><div class="loc">${loc}</div></div>
+      <div><div class="r-spec">${spec}</div>${desc?`<div class="r-spec" style="color:#9c9c9c;font-size:10.5px">${desc}</div>`:''}</div>
+      <div class="r-tags">${isNew?'<span class="tag new">今日新上</span>':''}${tip}${tags}</div>
+      <div class="r-price"><span class="n">${r.total_price_wan??'—'}</span><span class="u">万</span><span class="s">${r.unit_price?Math.round(r.unit_price).toLocaleString()+'元/㎡':''}</span></div>
+      <div class="r-src src-${r.source}"><i></i>${SRC[r.source]||r.source}</div>
+    </div>`;
+  }).join('') : `<div class="empty"><div class="t">没有匹配的房源</div>换个条件，或等每日采集滚量</div>`;
+}
+
+/* ---------- 右栏三 tab ---------- */
+function sideTab(el,which){
+  document.querySelectorAll('.sidetab').forEach(t=>t.classList.remove('on'));
+  el.classList.add('on');
+  ['bars','drops','xqs'].forEach(k=>$('sb-'+k).style.display=k===which?'':'none');
+}
+function renderBars(ds){
+  const max=Math.max(1,...ds.map(d=>d.n));
+  const html = ds.map(d=>`
+    <div class="brow" title="${d.name} ${d.n} 套在售">
+      <span class="bl">${d.name.replace('区','')}</span>
+      <span class="tr2"><span class="bar" style="width:${(d.n/max*100).toFixed(1)}%"></span></span>
+      <span class="bv">${d.n}</span>
+    </div>`).join('');
+  $('sb-bars').innerHTML = (html || '<div class="sideempty">暂无数据</div>') +
+    (ds.length ? `<div style="margin-top:10px;padding-top:10px;border-top:1px solid var(--border-soft);font-size:11px;color:var(--text-muted)">已标注区域 ${ds.reduce((a,x)=>a+x.n,0)} 套 · 房天下源待小区归一补区 · 每日 23:17 更新</div>` : '');
+}
+function renderDrops(rows){
+  const ds=rows.filter(r=>r.price_tip).slice(0,12);
+  $('sb-drops').innerHTML = ds.length ? ds.map(r=>`
+    <div class="drop">
+      <div class="r1"><span class="cm">${r.community_name||''}</span><span class="amt">⬇ ${(r.price_tip.match(/(\d+)万/)||[])[1]||''}万</span></div>
+      <div class="sub">${SRC[r.source]||''} · 现挂 ${Math.round(r.total_price_wan)}万</div>
+    </div>`).join('') : '<div class="sideempty">暂无挂牌降价<br>每日采集中</div>';
+}
+async function loadXqs(){
+  const xqs = await (await fetch('api/communities')).json();
+  $('sb-xqs').innerHTML = xqs.length ? xqs.slice(0,10).map(x=>`
+    <div class="xq">
+      <div class="t"><b>${x.name||''}</b><span>${(x.build_year||'').replace('年建成','年')}</span></div>
+      <div class="d">${[x.households,x.parking&&x.parking.replace('个','')+'车位',x.property_co,x.property_fee&&x.property_fee.split('-')[0]+'物业费'].filter(Boolean).join(' · ')}</div>
+    </div>`).join('') : '<div class="sideempty">小区档案采集中</div>';
+}
+
+/* ---------- AI 找房 ---------- */
+async function doNl(){
+  const q=$('nl').value.trim(); if(!q) return;
+  $('nlhint').innerHTML='⏳ AI 正在解析…';
+  try{
+    const d=await (await fetch('api/nl?q='+encodeURIComponent(q))).json();
+    if(d.error) throw 0;
+    const f=d.filter||{}, parts=[];
+    if(f.districts&&f.districts.length) parts.push('区域 '+f.districts.join('/'));
+    if(f.max_total_wan) parts.push('总价≤'+f.max_total_wan+'万');
+    if(f.min_total_wan) parts.push('总价≥'+f.min_total_wan+'万');
+    if(f.rooms&&f.rooms.length) parts.push(f.rooms.map(r=>r+'室').join('/'));
+    if(f.orientation_contains) parts.push('朝向含'+f.orientation_contains);
+    $('nlhint').innerHTML=`<b>AI 理解</b> ${parts.join(' · ')||'无条件'} ｜ 命中 ${d.rows.length} 套`;
+    state.rows=d.rows; $('cnt').textContent=d.rows.length;
+    renderRows(); renderDrops(d.rows);
+  }catch(e){ $('nlhint').textContent='⚠ AI 解析失败，稍后再试'; }
+}
+
+/* ---------- 采集（进度只住按钮一处 · 同屏不双显） ---------- */
+function toast(m){ const t=$('toast'); t.textContent=m; t.classList.add('show'); clearTimeout(t._h); t._h=setTimeout(()=>t.classList.remove('show'),3000); }
+async function startCrawl(){
+  const b=$('crawlBtn'); b.disabled=true; b.textContent='启动中…';
+  const r=await (await fetch('api/fetch',{method:'POST'})).json();
+  if(r.started){ toast('慢速采集中（40~90 秒/页），完成自动刷新'); poll(); }
+  else { toast(r.error||'启动失败'); b.disabled=false; b.textContent='采集'; }
+}
+async function poll(){
+  const b=$('crawlBtn');
+  const j=await (await fetch('api/jobs')).json();
+  if(j.running){ b.textContent='采集中…'; setTimeout(poll,6000); }
+  else{
+    b.disabled=false; b.textContent='采集';
+    if(j.last) toast(j.last.ok?`采集完成：+${j.last.fetched} 套（${j.last.changed} 变动）`:'采集失败');
+    loadStats(); query(); loadXqs();
+  }
+}
+
+buildPop(); loadStats(); query(); loadXqs();
+</script>
+</body>
+</html>

@@ -1,6 +1,6 @@
 'use strict';
 /*
- * 「看的」源插件：瓜子二手车（search + parseLink；kinds: card）
+ * Fathom 源插件：瓜子二手车（search + parseLink；kinds: card）
  * 工位 D-03，2026-11-08
  *
  * 实测通道（2026-11-08 curl 温和探测）：

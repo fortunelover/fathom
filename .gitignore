@@ -4,6 +4,8 @@ data/plugin-config.json
 data/items.json
 data/media/
 data/xhs-profile/
+housing/data/
+housing/**/__pycache__/
 node_modules/
 *.log
 处理文件/验收截图-U01/

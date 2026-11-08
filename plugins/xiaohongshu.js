@@ -1,6 +1,6 @@
 'use strict';
 /*
- * 「看的」源插件：小红书（parseLink 位；search 位二期，见立项 §5/M1）
+ * Fathom 源插件：小红书（parseLink 位；search 位二期，见立项 §5/M1）
  * 工位 D-03，2026-11-08
  *
  * 实测通道（2026-11-08 curl 温和探测，无 cookie）：

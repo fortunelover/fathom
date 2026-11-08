@@ -1,4 +1,4 @@
-/* 「看的」核心服务 —— 内容采集墙后端
+/* Fathom 核心服务 —— 内容采集墙后端
  * 零 npm 依赖：http/https/crypto/fs/path
  * 职责：静态服务 + 插件装载 + 输入分类器 + 受控 fetcher（同域排队限速）
  *      + 条目库（原子写 + 媒体代抓 + AI 加工）
@@ -604,4 +604,4 @@ const server = http.createServer(async (req, res) => {
 loadPlugins();
 scheduleCookieProbes();
 const PORT = Number(process.env.PORT || config().server.port || 3010);
-server.listen(PORT, () => log('boot', '「看的」listening on ' + PORT + ' · 插件：' + plugins.map(m => m.id).join(', ')));
+server.listen(PORT, () => log('boot', 'Fathom listening on ' + PORT + ' · 插件：' + plugins.map(m => m.id).join(', ')));
