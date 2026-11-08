@@ -1,0 +1,11 @@
+{
+  "server": { "port": 3010 },
+  "ai": {
+    "protocol": "openai",
+    "base_url": "http://127.0.0.1:4001/v1",
+    "api_key": "",
+    "model": "deepseek-v4.1-flash",
+    "timeout_ms": 60000
+  },
+  "fetch": { "min_interval_ms": 3000, "timeout_ms": 30000 }
+}

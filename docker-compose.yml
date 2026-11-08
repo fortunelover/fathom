@@ -1,0 +1,11 @@
+# NAS 二期部署备用（本机先跑通；上线前把 data/ 挂出来）
+services:
+  kande:
+    build: .
+    container_name: kande
+    restart: unless-stopped
+    ports:
+      - "3010:3010"
+    volumes:
+      - ./data:/app/data
+      - ./index.html:/app/index.html:ro

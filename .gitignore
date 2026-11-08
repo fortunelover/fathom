@@ -1,0 +1,9 @@
+# 机密与数据面不进库（cookie 在 plugin-config.json 里）
+data/config.json
+data/plugin-config.json
+data/items.json
+data/media/
+node_modules/
+*.log
+处理文件/验收截图-U01/
+处理文件/验收截图-U01*
