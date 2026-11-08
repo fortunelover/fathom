@@ -17,7 +17,6 @@ web_session。真判据=隐藏页访问 explore 不被 302 到 /login 且页面�
 """
 import json
 import re
-import subprocess
 import sys
 import time
 import urllib.request
@@ -89,12 +88,12 @@ def harvest_and_push(ctx):
 
 
 def run_login():
-    """可见窗给爹扫码 + 隐藏页轮询真验证（双页法）。"""
+    """可见窗给爹扫码 + 隐藏页轮询真验证（双页法）。只在爹主动要求时跑（台账47：禁自动弹窗）。"""
     with sync_playwright() as p:
         ctx = p.chromium.launch_persistent_context(
             str(PROFILE), headless=False,
             user_agent=UA, viewport={"width": 1280, "height": 860},
-            locale="zh-CN", args=["--disable-blink-features=AutomationControlled"])
+            locale="zh-CN", args=["--disable-blink-features=AutomationControlled", "--mute-audio"])
         main = ctx.pages[0] if ctx.pages else ctx.new_page()
         main.goto(HOME, wait_until="domcontentloaded", timeout=60000)
         probe = ctx.new_page()   # 隐藏 tab：轮询真验证，不打扰扫码
@@ -123,7 +122,7 @@ def run_headless():
         ctx = p.chromium.launch_persistent_context(
             str(PROFILE), headless=True,
             user_agent=UA, viewport={"width": 1280, "height": 860},
-            locale="zh-CN", args=["--disable-blink-features=AutomationControlled"])
+            locale="zh-CN", args=["--disable-blink-features=AutomationControlled", "--mute-audio"])
         page = ctx.pages[0] if ctx.pages else ctx.new_page()
         try:
             page.goto(HOME + "/explore", wait_until="domcontentloaded", timeout=60000)
@@ -148,24 +147,10 @@ def main():
         rc = run_headless()
         if mode == "status" or rc != 2:
             sys.exit(0 if rc == 0 else rc)
-        # refresh 且会话死了：只记状态不弹窗（免得天天弹骚扰）——设置页会显示失效，
-        # 想重扫时手动跑 login 或喊一声。三天没提醒过才弹一次，防彻底遗忘。
-        last_pop = None
-        if STATUS.exists():
-            try:
-                last_pop = json.loads(STATUS.read_text(encoding="utf-8")).get("lastPopAt")
-            except Exception:
-                pass
-        due = (last_pop is None) or ((datetime.now() - datetime.fromisoformat(last_pop)).days >= 3)
-        if due:
-            print("[keeper] 会话失效且满 3 天未提醒，弹窗一次……", file=sys.stderr)
-            subprocess.Popen([sys.executable, str(Path(__file__).resolve()), "login"])
-            save_status({"ok": False, "updatedAt": datetime.now().isoformat(timespec="seconds"),
-                         "lastPopAt": datetime.now().isoformat(timespec="seconds"),
-                         "reason": "会话失效（每 3 天最多弹一次登录窗）"})
-        else:
-            save_status({"ok": False, "updatedAt": datetime.now().isoformat(timespec="seconds"),
-                         "reason": "会话失效，等主人手动重扫（login）"})
+        # refresh 且会话死了：只记状态，绝不自动弹窗（台账47：爹在用机器禁弹任何窗口）。
+        # 爹在「看的/Fathom」设置页能看到"登录态失效"，想重扫时说一声"扫码"再跑 login。
+        save_status({"ok": False, "updatedAt": datetime.now().isoformat(timespec="seconds"),
+                     "reason": "会话失效——想恢复小红书，跟 AI 说一声扫码即可（不自动弹窗）"})
         sys.exit(2)
     print(__doc__)
 
