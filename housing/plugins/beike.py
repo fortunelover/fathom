@@ -6,11 +6,12 @@
 - 突发连发 ≥3~4 发触发 hip.ke.com 验证码，且旗存续（冷却期内翻页/详情连坐弹）
   → 频控参数：40~90s 随机间隔 + 冷却 180min（config.json sources.beike）
 """
+import json
 import re
+from html import unescape
 
-from core.db import upsert_listing
+from core.crawl import fetch_pages
 from core.registry import PluginBase
-from core.session import PoliteSession
 
 
 class BeikePlugin(PluginBase):
@@ -22,10 +23,25 @@ class BeikePlugin(PluginBase):
     NEEDS = frozenset({"http"})
 
     def list_url(self, cfg, district=None, page=1):
+        if district and not re.fullmatch(r"[a-z0-9]+", district):
+            raise ValueError("贝壳区域仅支持拼音区码")
         path = "/ershoufang/" + (district + "/" if district else "")
         if page > 1:
-            path += f"pg{page}/"
+            path += f"pg{page}"
         return cfg["base"].rstrip("/") + path
+
+    @staticmethod
+    def next_page_link(html, page):
+        """贝壳归档的分页器只提供模板和页数，不含静态的下一页链接。"""
+        match = re.search(r"""page-url=["']([^"']+)["']\s*page-data=(["'])(.*?)\2""", html)
+        if not match:
+            return None
+        try:
+            data = json.loads(unescape(match[3]))
+            if int(data["curPage"]) == page and int(data["totalPage"]) > page:
+                return match[1].replace("{page}", str(page + 1))
+        except (KeyError, TypeError, ValueError):
+            return None
 
     @staticmethod
     def _num(m):
@@ -39,7 +55,7 @@ class BeikePlugin(PluginBase):
         for chunk in html.split('<li class="clear">')[1:]:
             chunk = chunk[: chunk.find("</li>")] if "</li>" in chunk else chunk
 
-            m = re.search(r'href="(https?://[^"]+?/ershoufang/(\d+)\.html)"', chunk)
+            m = re.search(r'href="(https?://sz\.ke\.com/ershoufang/(\d+)\.html)"', chunk)
             if not m:
                 continue
             rec = {"source": self.SOURCE, "source_listing_id": m.group(2), "url": m.group(1)}
@@ -105,17 +121,5 @@ class BeikePlugin(PluginBase):
             recs.append(rec)
         return recs
 
-    def fetch_list(self, conn, cfg, district=None, page=1):
-        """慢速实抓一页列表并入库。频控/熔断由 PoliteSession 管。"""
-        s = PoliteSession(self.SOURCE, cfg)
-        url = self.list_url(cfg, district, page)
-        name = f"{district or 'all'}-pg{page}"
-        html = s.get(url, referer=cfg["base"], kind="list", name=name)
-        s.save_raw("list", name, html, url, conn=conn)
-        recs = self.parse_list_html(html, url)
-        counts = {"new": 0, "price": 0, "same": 0}
-        for rec in recs:
-            _, kind = upsert_listing(conn, rec)
-            counts[kind] += 1
-        conn.commit()
-        return len(recs), counts
+    def fetch_list(self, conn, cfg, district=None, page=1, **options):
+        return fetch_pages(self, conn, cfg, district, page, **options)

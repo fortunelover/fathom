@@ -54,20 +54,21 @@ a{color:var(--accent-text)}
 }
 .offline-bar b{font-weight:600}
 
-/* ============ 顶栏 ============ */
+/* ============ 顶栏（VaultAI 式：logo + 当前页标题 + 全局搜索，一行 52px） ============ */
 .topbar{
-  flex:none;display:flex;align-items:center;gap:14px;padding:10px 18px;
+  flex:none;display:flex;align-items:center;gap:14px;height:52px;padding:0 18px;
   background:var(--panel);border-bottom:1px solid var(--border);
 }
-.brand{display:flex;align-items:baseline;gap:8px;flex:none}
-.brand-dot{width:14px;height:14px;border-radius:5px;background:linear-gradient(135deg,var(--accent),#9a6cf7);align-self:center}
-.brand-name{font-size:20px;font-weight:800;letter-spacing:2px}
-.brand-sub{font-size:12px;color:var(--muted)}
-.entry{flex:1;display:flex;gap:8px;max-width:760px;min-width:0}
+.brand{display:flex;align-items:center;gap:8px;flex:none}
+.brand-dot{width:14px;height:14px;border-radius:5px;background:linear-gradient(135deg,var(--accent),#9a6cf7)}
+.brand-name{font-size:19px;font-weight:800;letter-spacing:1.5px}
+.page-title{flex:none;font-size:15px;font-weight:700}
+.page-title::before{content:"·";color:var(--faint);margin-right:14px;font-weight:400}
+.entry{flex:1;display:flex;gap:8px;max-width:680px;min-width:120px}
 .entry-box{position:relative;flex:1;min-width:0}
 #entryInput{
-  width:100%;height:38px;border:1px solid var(--border);border-radius:19px;background:var(--bg);
-  padding:0 110px 0 16px;outline:none;transition:border .15s, box-shadow .15s;
+  width:100%;height:34px;border:1px solid var(--border);border-radius:17px;background:var(--bg);
+  padding:0 110px 0 16px;outline:none;transition:border .15s, box-shadow .15s;font-size:13.5px;
 }
 #entryInput:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-weak);background:var(--panel)}
 .entry-hint{
@@ -78,17 +79,36 @@ a{color:var(--accent-text)}
 .entry-hint.warn{color:var(--warn-text);background:var(--warn-bg)}
 .top-actions{display:flex;gap:8px;flex:none;margin-left:auto}
 
-/* ============ 主导航：首页/房子/车子/管理 ============ */
-.navbar{
-  flex:none;display:flex;align-items:center;gap:4px;padding:6px 18px;
-  background:var(--panel);border-bottom:1px solid var(--border);
+/* ============ 主布局：侧栏 + 内容区（VaultAI 式 app-shell，移动端变底部导航） ============ */
+.shell{flex:1;display:flex;min-height:0;overflow:hidden}
+.sidebar{
+  width:216px;flex:none;display:flex;flex-direction:column;gap:2px;padding:10px 8px;
+  background:var(--panel);border-right:1px solid var(--border);
+  transition:width .2s ease;overflow:hidden;
 }
-.nav-tab{
-  height:32px;padding:0 16px;border-radius:16px;font-size:14px;color:var(--muted);
-  transition:color .15s, background .15s;
+.sidebar.min{width:56px}
+.side-nav{display:flex;flex-direction:column;gap:2px;min-height:0;overflow-y:auto}
+.nav-item{
+  display:flex;align-items:center;gap:10px;height:38px;border-radius:10px;
+  padding:0 12px;color:var(--muted);font-size:14px;font-weight:500;white-space:nowrap;
+  transition:background .15s,color .15s;flex:none;
 }
-.nav-tab:hover{color:var(--text);background:var(--bg)}
-.nav-tab.on{background:var(--accent);color:#fff;font-weight:600}
+.nav-item:hover{background:var(--bg);color:var(--text)}
+.nav-item.on{background:var(--accent-weak);color:var(--accent-text);font-weight:600}
+.nav-item svg{width:19px;height:19px;flex:none}
+.nav-item .lbl{overflow:hidden}
+.sidebar.min .nav-item{justify-content:center;padding:0;gap:0}
+.sidebar.min .lbl{display:none}
+.side-sep{height:1px;background:var(--border);margin:8px 6px;flex:none}
+.side-grow{flex:1}
+.side-toggle{
+  flex:none;display:flex;align-items:center;justify-content:center;height:34px;
+  border-radius:10px;color:var(--muted);
+}
+.side-toggle:hover{background:var(--bg);color:var(--text)}
+.side-toggle svg{width:16px;height:16px;transition:transform .2s}
+.sidebar.min .side-toggle svg{transform:rotate(180deg)}
+.bottom-nav{display:none}
 
 /* ============ 按钮 / 徽章 / chips ============ */
 .btn{
@@ -139,9 +159,9 @@ a{color:var(--accent-text)}
 .fgrow{flex:1;min-width:10px}
 .fcount{font-size:12px;color:var(--muted);flex:none;white-space:nowrap}
 
-/* ============ 主体布局：墙 + AI 面板 ============ */
-.app-body{flex:1;display:flex;min-height:0;overflow:hidden}
-.wall-scroll{flex:1;overflow-y:auto;padding:18px;min-width:0}
+/* ============ 内容区（页面容器：筛选条 + 墙/驾驶舱 或 管理页） ============ */
+.content{flex:1;display:flex;flex-direction:column;min-width:0;overflow:hidden}
+.wall-scroll{flex:1;overflow-y:auto;padding:20px 24px;min-width:0}
 .wall{
   display:grid;gap:16px;
   grid-template-columns:repeat(auto-fill,minmax(215px,1fr));
@@ -150,6 +170,41 @@ a{color:var(--accent-text)}
   grid-column:1/-1;text-align:center;color:var(--muted);padding:70px 20px;font-size:14px;
 }
 .wall-empty .big{font-size:16px;color:var(--text);font-weight:600;margin-bottom:6px}
+
+/* ============ 首页：驾驶舱 ============ */
+.home-tiles{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px}
+.tile{
+  display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-width:112px;
+  background:var(--panel);border-radius:var(--radius-sm);padding:11px 16px;box-shadow:var(--shadow);
+  transition:transform .15s, box-shadow .15s;text-align:left;
+}
+.tile:hover{transform:translateY(-2px);box-shadow:var(--shadow-lg)}
+.tile-n{font-size:22px;font-weight:800;line-height:1.25;color:var(--text)}   /* 数字穿正文色，不穿状态色 */
+.tile-l{font-size:12px;color:var(--muted)}
+.tile.warn .tile-n{color:var(--warn-text)}   /* 状态=warn 色必伴随文字标签，不许色 alone */
+.home-zones{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px;margin-bottom:18px}
+.zone{
+  display:flex;align-items:center;gap:14px;background:var(--panel);border-radius:var(--radius);
+  padding:14px 16px;box-shadow:var(--shadow);transition:transform .15s, box-shadow .15s;text-align:left;
+}
+.zone:hover{transform:translateY(-2px);box-shadow:var(--shadow-lg)}
+.zone-covers{display:flex;flex:none}
+.zone-covers img{
+  width:46px;height:46px;border-radius:10px;object-fit:cover;border:2px solid var(--panel);
+  margin-left:-14px;box-shadow:var(--shadow);
+}
+.zone-covers img:first-child{margin-left:0}
+.zone-b{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.zone-t{font-size:16px;font-weight:700}
+.zone-n{font-size:12.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.zone-go{flex:none;color:var(--faint);font-size:18px;transition:transform .15s,color .15s}
+.zone:hover .zone-go{transform:translateX(3px);color:var(--accent-text)}
+.home-sec{margin-bottom:18px}
+.home-sec-h{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+.home-sec-h b{font-size:15px}
+.home-sec-h .sub{font-size:12px;color:var(--muted)}
+.home-row{display:flex;gap:12px;overflow-x:auto;padding-bottom:6px;scrollbar-width:thin}
+.home-row .card{width:188px;flex:none}
 
 /* ---- 卡片 ---- */
 .card{
@@ -251,11 +306,14 @@ a{color:var(--accent-text)}
 .drawer-foot{flex:none;padding:12px 18px;border-top:1px solid var(--border);display:flex;gap:10px}
 
 /* ============ AI 面板（右侧常驻可收起） ============ */
+/* ============ AI 助手（浮入抽屉：不再常驻挤墙，顶栏按钮唤起） ============ */
 .ai-panel{
-  width:348px;flex:none;border-left:1px solid var(--border);background:var(--panel);
-  display:flex;flex-direction:column;min-height:0;transition:margin-right .28s cubic-bezier(.2,.8,.3,1);
+  position:fixed;top:0;right:0;bottom:0;width:min(384px,100vw);z-index:55;
+  background:var(--panel);border-left:1px solid var(--border);box-shadow:var(--shadow-lg);
+  display:flex;flex-direction:column;
+  transform:translateX(105%);transition:transform .28s cubic-bezier(.2,.8,.3,1);
 }
-.ai-panel.closed{margin-right:-349px}
+.ai-panel.open{transform:none}
 .ai-head{
   flex:none;display:flex;align-items:center;gap:8px;padding:12px 16px;border-bottom:1px solid var(--border);
 }
@@ -277,12 +335,6 @@ a{color:var(--accent-text)}
   min-height:56px;outline:none;background:var(--bg);
 }
 .ai-ask textarea:focus{border-color:var(--accent);background:var(--panel)}
-.ai-tab{
-  position:fixed;right:0;top:50%;transform:translateY(-50%);z-index:56;
-  writing-mode:vertical-rl;letter-spacing:3px;padding:14px 7px;border-radius:10px 0 0 10px;
-  background:var(--accent);color:#fff;font-size:13px;box-shadow:var(--shadow);
-}
-
 /* ============ markdown 简易渲染 ============ */
 .md{font-size:13.5px;line-height:1.7;word-break:break-word}
 .md h1,.md h2,.md h3,.md h4{font-size:14.5px;margin:10px 0 6px;line-height:1.4}
@@ -399,30 +451,40 @@ a{color:var(--accent-text)}
 /* ============ 移动端 ============ */
 @media (max-width:900px){
   .topbar{flex-wrap:wrap;padding:10px 12px;gap:8px}
-  .navbar{padding:5px 12px;gap:2px}
-  .nav-tab{padding:0 13px;font-size:13px}
+  .sidebar{display:none}
+  .bottom-nav{
+    display:flex;position:fixed;left:0;right:0;bottom:0;height:58px;z-index:50;
+    background:var(--panel);border-top:1px solid var(--border);
+  }
+  .bottom-nav .nav-item{
+    flex:1;flex-direction:column;gap:3px;height:auto;border-radius:0;
+    font-size:11px;justify-content:center;padding:4px 2px;
+  }
+  .bottom-nav .nav-item svg{width:20px;height:20px}
+  .bottom-nav .side-sep{display:none}
+  .page-title{display:none}
   .brand-sub{display:none}
   .entry{order:3;flex-basis:100%;max-width:none}
   .top-actions{margin-left:auto}
   #entryInput{padding-right:88px}
   .filterbar{padding:6px 12px;flex-wrap:nowrap}
   .fcount{display:none}
-  .wall-scroll{padding:12px}
+  .wall-scroll{padding:12px 12px 72px}
   .wall{grid-template-columns:repeat(auto-fill,minmax(152px,1fr));gap:10px}
+  .home-tiles{gap:8px}
+  .tile{min-width:96px;padding:9px 13px}
+  .tile-n{font-size:19px}
+  .home-row .card{width:150px}
   .card-desc{display:none}
   .drawer{width:100vw}
   .admin-head{padding:10px 12px;gap:8px}
   .admin-head .sub{display:none}
-  .admin-body{padding:12px}
+  .admin-body{padding:12px 12px 72px}
   .plugin-grid{grid-template-columns:1fr}
-  .ai-panel{
-    position:fixed;top:0;right:0;bottom:0;width:min(92vw,360px);z-index:56;margin-right:0!important;
-    transform:translateX(105%);transition:transform .28s cubic-bezier(.2,.8,.3,1);box-shadow:var(--shadow-lg);
-  }
-  .ai-panel.open{transform:none}
-  .ai-panel.closed{margin-right:0}
+  .ai-panel{width:min(100vw,400px)}
 }
 </style>
+<link rel="stylesheet" href="vendor/candidates.css">
 </head>
 <body>
 
@@ -430,13 +492,13 @@ a{color:var(--accent-text)}
   服务未启动（node server.js）——当前为<b>演示模式</b>，下方为演示卡片；启动后端并刷新即可接入真实数据。
 </div>
 
-<!-- ============ 顶栏 ============ -->
+<!-- ============ 顶栏：logo + 当前页标题 + 全局搜索 + AI 唤起 ============ -->
 <header class="topbar">
   <div class="brand">
     <span class="brand-dot"></span>
     <span class="brand-name">Fathom</span>
-    <span class="brand-sub">内容采集墙</span>
   </div>
+  <div id="pageTitle" class="page-title">首页</div>
   <form id="entryForm" class="entry" autocomplete="off">
     <div class="entry-box">
       <input id="entryInput" type="text" placeholder="贴链接解析，或输入关键词搜索…"
@@ -445,38 +507,67 @@ a{color:var(--accent-text)}
     </div>
     <button id="entryGo" class="btn primary" type="submit">开始</button>
   </form>
+  <div class="top-actions">
+    <button id="btnAi" class="btn ghost" type="button" title="AI 助手：对比 · 问答">✦ AI</button>
+  </div>
 </header>
 
-<!-- ============ 主导航（四视图：首页/房子/车子/管理，JS 按可用源渲染） ============ -->
-<nav id="navBar" class="navbar" aria-label="主导航"></nav>
-
-<!-- ============ 筛选条 ============ -->
-<div id="filterBar" class="filterbar"></div>
-
-<!-- ============ 主体：墙 + AI 面板 ============ -->
-<div class="app-body" id="appBody">
-  <main id="wallScroll" class="wall-scroll">
-    <div id="wall" class="wall"></div>
-  </main>
-  <aside id="aiPanel" class="ai-panel">
-    <div class="ai-head">
-      <b>AI 助手</b><span class="sub">对比 · 问答</span>
-      <span class="fgrow"></span>
-      <button id="aiClose" class="icon-btn" type="button" title="收起 AI 面板" aria-label="收起 AI 面板">»</button>
-    </div>
-    <div class="ai-body" id="aiBody">
-      <div class="ai-tip">开筛选条右侧「多选」后点卡片选条目，即可 AI 对比；不选则对最近的条目提问。</div>
-      <div class="ai-selinfo" id="aiSelInfo">已选 <b>0</b> 条</div>
-      <button id="btnCompare" class="btn primary block" type="button" disabled>AI 对比（选 ≥2 条）</button>
-      <div id="aiOutput"></div>
-    </div>
-    <div class="ai-ask">
-      <textarea id="askInput" rows="2" placeholder="问一问：这批内容里哪些值得收藏？"></textarea>
-      <button id="btnAsk" class="btn primary" type="button">问一问</button>
-    </div>
+<!-- ============ 主壳：侧栏 + 内容区（移动端侧栏变底部导航） ============ -->
+<div class="shell">
+  <aside id="sidebar" class="sidebar">
+    <nav id="sideNav" class="side-nav" aria-label="主导航"></nav>
+    <span class="side-grow"></span>
+    <button id="sideToggle" class="side-toggle" type="button" title="收起/展开侧栏">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg>
+    </button>
   </aside>
+  <div class="content">
+    <section id="candidateTools" class="candidate-tools" hidden></section>
+    <div id="filterBar" class="filterbar"></div>
+    <main id="wallScroll" class="wall-scroll">
+      <section id="candidateResults" class="candidate-results" hidden></section>
+      <div id="wall" class="wall"></div>
+    </main>
+    <!-- 管理页（内容区整页：侧栏点「管理」时墙区让位） -->
+    <section id="adminView" class="admin-view" hidden>
+      <div class="admin-head">
+        <b>管理</b>
+        <span class="sub">源插件 · 启停 / 凭据 / 探活（凭据仅存本机 data/plugin-config.json）</span>
+        <span class="fgrow" style="flex:1"></span>
+        <button id="btnBackWall" class="btn" type="button">← 返回墙</button>
+        <button id="btnReloadPlugins" class="btn" type="button">重载插件</button>
+      </div>
+      <div class="admin-body">
+        <div id="adminDemoBar" class="admin-demo-bar" hidden>
+          服务未启动（node server.js）——当前为演示模式：以下为演示插件卡，启停与配置需启动后端并刷新后可用。
+        </div>
+        <div id="adminGrid" class="plugin-grid"></div>
+      </div>
+    </section>
+  </div>
 </div>
-<button id="aiTab" class="ai-tab" type="button" hidden>AI 面板</button>
+
+<!-- AI 助手（浮入抽屉，顶栏 ✦AI 唤起） -->
+<aside id="aiPanel" class="ai-panel">
+  <div class="ai-head">
+    <b>AI 助手</b><span class="sub">对比 · 问答</span>
+    <span class="fgrow"></span>
+    <button id="aiClose" class="icon-btn" type="button" title="收起 AI 面板" aria-label="收起 AI 面板">»</button>
+  </div>
+  <div class="ai-body" id="aiBody">
+    <div class="ai-tip">可多选本页条目进行对比。未选择时，提问只使用当前筛选范围内最近的五条。</div>
+    <div class="ai-selinfo" id="aiSelInfo">已选 <b>0</b> 条</div>
+    <button id="btnCompare" class="btn primary block" type="button" disabled>AI 对比（选 ≥2 条）</button>
+    <div id="aiOutput"></div>
+  </div>
+  <div class="ai-ask">
+    <textarea id="askInput" rows="2" placeholder="问一问：这批内容里哪些值得收藏？"></textarea>
+    <button id="btnAsk" class="btn primary" type="button">问一问</button>
+  </div>
+</aside>
+
+<!-- 移动端底部导航（与侧栏同源渲染） -->
+<nav id="bottomNav" class="bottom-nav" aria-label="主导航"></nav>
 
 <!-- ============ 详情抽屉 ============ -->
 <div id="drawerDim" class="dim" hidden></div>
@@ -499,29 +590,14 @@ a{color:var(--accent-text)}
   </div>
 </div>
 
-<!-- ============ 管理视图（SPA 内页：墙区隐藏、管理区占满；顶栏「管理」或返回钮切换） ============ -->
-<section id="adminView" class="admin-view" hidden>
-  <div class="admin-head">
-    <b>管理</b>
-    <span class="sub">源插件 · 启停 / 凭据 / 探活（凭据仅存本机 data/plugin-config.json）</span>
-    <span class="fgrow" style="flex:1"></span>
-    <button id="btnBackWall" class="btn" type="button">← 返回墙</button>
-    <button id="btnReloadPlugins" class="btn" type="button">重载插件</button>
-  </div>
-  <div class="admin-body">
-    <div id="adminDemoBar" class="admin-demo-bar" hidden>
-      服务未启动（node server.js）——当前为演示模式：以下为演示插件卡，启停与配置需启动后端并刷新后可用。
-    </div>
-    <div id="adminGrid" class="plugin-grid"></div>
-  </div>
-</section>
-
 <!-- ============ 灯箱 / Toast ============ -->
 <div id="lightbox" class="lightbox" hidden><img id="lightboxImg" alt="放大查看"></div>
 <div id="toastWrap" class="toast-wrap"></div>
+<dialog id="candidateDialog" class="candidate-dialog" aria-labelledby="candidateDialogTitle"></dialog>
 
 <!-- 本地内置（vendor/gsap.min.js），离线可开；载不上时页面照常工作，动效静默降级 -->
 <script src="vendor/gsap.min.js"></script>
+<script src="vendor/candidates.js"></script>
 <script>
 'use strict';
 /* =====================================================================
@@ -677,7 +753,7 @@ const PREVIEW_SEL = new Set();
 
 /* ---------- API ---------- */
 async function api(path, opts) {
-  const res = await fetch(path, Object.assign({
+  const res = await fetch(new URL(path.replace(/^\//, ''), document.baseURI), Object.assign({
     headers: { 'Content-Type': 'application/json' }
   }, opts || {}));
   let body = null;
@@ -692,7 +768,7 @@ async function api(path, opts) {
 }
 
 /* ---------- 能力位（台账 43：声明了才可见；启停闸：停用的源不算可用能力位） ---------- */
-const hasRole = (role) => S.plugins.some((p) => p.enabled !== false && (p.roles || []).includes(role));
+const hasRole = (role) => viewPlugins().some((p) => p.enabled !== false && (p.roles || []).includes(role));
 function pluginName(id) {
   const p = S.plugins.find((x) => x.id === id);
   return (p && p.name) || id || '未知源';
@@ -710,6 +786,9 @@ function normPlugins(d) {
     kinds: Array.isArray(p.kinds) ? p.kinds : [],
     configSchema: p.configSchema && typeof p.configSchema === 'object' ? p.configSchema : null,
     fieldHints: Array.isArray(p.fieldHints) ? p.fieldHints : [],
+    browseFields: Array.isArray(p.browseFields) ? p.browseFields : [],
+    hasHistory: !!p.hasHistory,
+    manualEntry: !!p.manualEntry,
     hasProbe: !!p.hasProbe,
     enabled: p.enabled !== false,                                   // 启停闸（缺省 true）
     itemCount: Number(p.itemCount) || 0,                            // 本源已落库条目数
@@ -815,10 +894,19 @@ DEMO_ITEMS.forEach((it, i) => {
  * ===================================================================== */
 /* 四视图的源组映射（首页=全部）。域词暂住前端；后续要通用化可挪成插件声明位。
  * 分区 tab 只在该组至少有一个已启用源时出现（能力位思路：声明了才可见）。 */
+const NAV_ICONS = {
+  home: '<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.7V20h5v-6h4v6h5V9.7"/>',
+  house: '<path d="M6 21V5a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v16"/><path d="M4 21h16M9 8h2M13 8h2M9 12h2M13 12h2M9 16h2M13 16h2"/>',
+  car: '<path d="M5 15.5l1.7-4.4A2 2 0 0 1 8.6 9.8h6.8a2 2 0 0 1 1.9 1.3L19 15.5"/><path d="M3.5 15.5h17V19h-2.3a2 2 0 0 1-3.9 0H9.2a2 2 0 0 1-3.9 0H3.5z"/>',
+  all: '<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>',
+  candidates: '<path d="M7 4h10v17l-5-3-5 3z"/><path d="M10 9h4m-4 4h4"/>',
+  admin: '<path d="M4 7h16M4 12h16M4 17h16"/><circle cx="9" cy="7" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="7" cy="17" r="2"/>',
+};
 const NAV_DEFS = [
-  { id: 'home', label: '首页' },
-  { id: 'house', label: '房子', sources: ['house'] },
-  { id: 'car', label: '车子', sources: ['dongchedi', 'guazi'] },
+  { id: 'home', label: '首页', group: 'main' },
+  { id: 'house', label: '房子', sources: ['house'], group: 'main' },
+  { id: 'candidates', label: '候选清单', group: 'main' },
+  { id: 'all', label: '全部内容', group: 'sub' },   // 泛内容源（小红书等）的墙；首页「查看全部」同款
 ];
 const viewDef = () => NAV_DEFS.find((v) => v.id === S.view) || NAV_DEFS[0];
 const viewSources = () => viewDef().sources || null;   // home → null（不限源）
@@ -826,7 +914,7 @@ const viewPlugins = () => { const g = viewSources(); return g ? S.plugins.filter
 const viewItems = () => { const g = viewSources(); return g ? S.items.filter((it) => g.includes(it.source)) : S.items; };
 const navAvailable = (id) => {
   const v = NAV_DEFS.find((x) => x.id === id);
-  return !v.sources || S.plugins.some((p) => p.enabled !== false && v.sources.includes(p.id));
+  return !!v && (!v.sources || S.plugins.some((p) => p.enabled !== false && v.sources.includes(p.id)));
 };
 
 function filteredItems() {
@@ -909,7 +997,7 @@ function cardHtml(it) {
     '<div class="card-body">' +
     '<div class="card-title">' + esc(it.title || '(无标题)') + '</div>' +
     '<div class="card-desc">' + esc(it.desc || '') + '</div>' +
-    '<div class="card-meta"><span class="badge src">' + esc(pluginName(it.source)) + '</span>' + statsOf(it) + '</div>' +
+    '<div class="card-meta"><span class="badge src">' + esc(it.sourceLabel || pluginName(it.source)) + '</span>' + statsOf(it) + '</div>' +
     '</div></article>';
 }
 function bindCoverFallback() {
@@ -927,7 +1015,7 @@ function renderWall(anim) {
   if (!list.length) {
     const vd = viewDef();
     wall.innerHTML = '<div class="wall-empty"><div class="big">' +
-      (S.view !== 'home' ? vd.label + '分区还是空的' : '墙还是空的') + '</div>' +
+      (S.view === 'all' ? '墙还是空的' : vd.label + '分区还是空的') + '</div>' +
       (S.demo
         ? '服务未启动，当前为演示数据——运行 node server.js 后刷新页面即可接入真实数据。'
         : '在顶部贴一个链接或输入关键词，解析后采集，内容就会落在这面墙上。') + '</div>';
@@ -937,7 +1025,82 @@ function renderWall(anim) {
   bindCoverFallback();
   animateWall(anim === 'full');   // full=首屏/切筛选整墙波次；默认 quiet=只弹新卡
 }
-function renderAll(anim) { renderFilterBar(); renderWall(anim); updateAiSelInfo(); }
+/* =====================================================================
+ * 首页：驾驶舱（概览数字 → 分区入口 → 最近采集 → 我的收藏）
+ * ===================================================================== */
+function tileHtml(n, label, attrs, cls) {
+  const isBtn = !!attrs;
+  return '<' + (isBtn ? 'button type="button"' : 'span') + ' class="tile' + (cls ? ' ' + cls : '') + '"' + (attrs || '') + '>' +
+    '<span class="tile-n">' + n + '</span><span class="tile-l">' + label + '</span>' +
+    '</' + (isBtn ? 'button' : 'span') + '>';
+}
+function zoneEntry(def) {
+  const its = def.sources ? S.items.filter((it) => def.sources.includes(it.source)) : S.items;
+  const covers = its.slice(0, 4).map((it) => {
+    const src = coverOf(it) || phCover(kindLabel(it.kind), String(it.id || '').length + (it.title || '').length);
+    return '<img src="' + esc(src) + '" alt="">';
+  }).join('');
+  const sub = its.length
+    ? its.length + ' 条 · 最近：' + (its[0].title || '(无标题)')
+    : '还没有内容，采几条试试';
+  return '<button type="button" class="zone" data-goto="' + def.id + '">' +
+    '<span class="zone-covers">' + covers + '</span>' +
+    '<span class="zone-b"><span class="zone-t">' + def.label + '</span>' +
+    '<span class="zone-n">' + esc(sub) + '</span></span>' +
+    '<span class="zone-go">→</span></button>';
+}
+function homeRowHtml(title, items, sub, moreBtn) {
+  if (!items.length) return '';
+  return '<section class="home-sec"><div class="home-sec-h"><b>' + title + '</b>' +
+    (sub ? '<span class="sub">' + sub + '</span>' : '') + '<span class="fgrow"></span>' +
+    (moreBtn || '') + '</div>' +
+    '<div class="home-row">' + items.map(cardHtml).join('') + '</div></section>';
+}
+function renderHome(anim) {
+  const wall = $('wall');
+  const items = S.items;
+  if (!items.length) {
+    wall.innerHTML = '<div class="wall-empty"><div class="big">墙还是空的</div>' +
+      (S.demo
+        ? '服务未启动，当前为演示数据——运行 node server.js 后刷新页面即可接入真实数据。'
+        : '在顶部贴一个链接或输入关键词，解析后采集；概览、分区、收藏都会在首页汇总。') + '</div>';
+    return;
+  }
+  const starred = items.filter((it) => it.starred);
+  const pending = items.filter((it) => it.ai && it.ai.status === 'pending').length;
+  const zones = NAV_DEFS.filter((v) => v.sources && navAvailable(v.id));
+  let html = '<div class="home-tiles">' +
+    tileHtml(items.length, '全部内容', ' data-goto="all"') +
+    zones.map((v) => tileHtml(
+      S.items.filter((it) => v.sources.includes(it.source)).length, v.label,
+      ' data-goto="' + v.id + '"')).join('') +
+    tileHtml(starred.length, '收藏', ' data-goto="all" data-star="1"') +
+    (pending ? tileHtml(pending, 'AI 加工中', '', 'warn') : '') +
+    '</div>';
+  if (zones.length) html += '<div class="home-zones">' + zones.map(zoneEntry).join('') + '</div>';
+  html += homeRowHtml('最近采集', items.slice(0, 12), '',
+    '<button type="button" class="btn sm ghost" data-goto="all">查看全部 →</button>');
+  html += homeRowHtml('我的收藏', starred.slice(0, 12), starred.length > 12 ? '共 ' + starred.length + ' 条' : '');
+  wall.innerHTML = html;
+  bindCoverFallback();
+  if (anim === 'full') staggerIn('#wall .home-tiles > *, #wall .home-zones > *, #wall .home-sec', $('wall'));
+}
+
+function renderAll(anim) {
+  renderCandidateTools();
+  if (S.view === 'candidates') {
+    $('filterBar').hidden = true;
+    renderCandidates();
+  } else if (S.view === 'home') {
+    $('filterBar').hidden = true;   // 驾驶舱无筛选概念
+    renderHome(anim);
+  } else {
+    $('filterBar').hidden = false;
+    renderFilterBar();
+    renderWall(anim);
+  }
+  updateAiSelInfo();
+}
 
 async function refreshItems(silent) {
   if (S.demo) { S.items = DEMO_ITEMS.slice(); return; }
@@ -967,7 +1130,8 @@ async function toggleStar(id, el) {
     }
   }
   renderFilterBar();
-  if (S.filters.starred) renderWall();
+  if (S.view === 'home') renderHome();   // 首页收藏行要跟着变
+  else if (S.filters.starred) renderWall();
 }
 
 function toggleSelect(id) {
@@ -1070,7 +1234,7 @@ function renderDrawer(it) {
   $('drawer').innerHTML =
     '<div class="drawer-head">' +
     '<div class="drawer-toprow">' +
-    '<span class="badge src">' + esc(pluginName(it.source)) + '</span>' +
+    '<span class="badge src">' + esc(it.sourceLabel || pluginName(it.source)) + '</span>' +
     '<span class="badge">' + esc(kindLabel(it.kind)) + '</span>' +
     (S.demo ? '<span class="badge demo">演示</span>' : '') +
     '<span class="fgrow"></span>' +
@@ -1213,7 +1377,9 @@ function bindCandFallback() {
   });
 }
 function updatePvCount() {
-  $('pvCollect').textContent = '采集（已选 ' + PREVIEW_SEL.size + '）';
+  const choose = [...PREVIEW_SEL].map((key) => PREVIEW.get(key));
+  const candidate = choose.length && choose.every((item) => item && candidateGroup(item)) && viewDef().sources;
+  $('pvCollect').textContent = (candidate ? '加入候选' : '采集') + '（已选 ' + PREVIEW_SEL.size + '）';
 }
 async function onEntrySubmit(e) {
   e.preventDefault();
@@ -1226,7 +1392,7 @@ async function onEntrySubmit(e) {
   if (mode === 'keyword' && !hasRole('search')) { toast('没有声明「关键词搜索」能力的源插件，无法搜索', 'warn'); return; }
   openPreviewLoading(v);
   try {
-    const data = await api('/api/resolve', { method: 'POST', body: JSON.stringify({ input: v }) });
+    const data = await api('/api/resolve', { method: 'POST', body: JSON.stringify({ input: v, sources: viewSources() }) });
     renderPreview(data);
   } catch (err) {
     /* ok:false 但带 results（各源各自失败）→ 仍出预览，逐源展示中文错误 */
@@ -1244,14 +1410,16 @@ async function collectSelected() {
   const btn = $('pvCollect');
   btn.disabled = true; btn.textContent = '采集中…';
   try {
-    const r = await api('/api/collect', { method: 'POST', body: JSON.stringify({ items: chosen }) });
+    const starred = !!viewDef().sources && chosen.every((item) => candidateGroup(item));
+    const r = await api('/api/collect', { method: 'POST', body: JSON.stringify({ items: chosen, starred }) });
     const added = (r && Array.isArray(r.added)) ? r.added.length : chosen.length;
     const skipped = (r && Array.isArray(r.skipped)) ? r.skipped.length : 0;
-    toast('已采集 ' + added + ' 条' + (skipped ? '，跳过重复 ' + skipped + ' 条' : '') + '，等待 AI 加工');
+    toast(starred ? '候选清单已更新' : '已采集 ' + added + ' 条' + (skipped ? '，跳过重复 ' + skipped + ' 条' : '') + '，等待 AI 加工');
     closePreview();
     $('entryInput').value = '';
     updateEntryHint();
     await refreshItems();
+    if (starred) switchView('candidates');
     renderAll();
     startPolling(12);   // 保底盯 1 分钟：落库后媒体代抓+AI 是后台异步的
   } catch (e) {
@@ -1304,12 +1472,13 @@ function appendAiBlock(head, md) {
   $('aiOutput').insertAdjacentHTML('beforeend', aiBlock(head, md));
   $('aiBody').scrollTop = $('aiBody').scrollHeight;
 }
-function selectedIdsOrRecent() {
-  if (S.selected.size) return [...S.selected];
-  return S.items.slice(0, 5).map((it) => it.id).filter(Boolean);
+function selectedIdsOrRecent(onlySelected = false) {
+  const rows = filteredItems().filter(it => S.view !== 'candidates' || (it.starred && it.kind === 'card'));
+  const source = onlySelected || S.selected.size ? rows.filter(it => S.selected.has(it.id)) : rows.slice(0, 5);
+  return source.map(it => it.id).filter(Boolean);
 }
 async function runCompare() {
-  const ids = [...S.selected];
+  const ids = selectedIdsOrRecent(true);
   if (ids.length < 2) { toast('AI 对比至少选 2 条（先开「多选」）', 'warn'); return; }
   const btn = $('btnCompare');
   btn.disabled = true; btn.textContent = 'AI 对比中…';
@@ -1326,7 +1495,7 @@ async function runAsk() {
   const q = $('askInput').value.trim();
   if (!q) { toast('先输入问题', 'warn'); return; }
   const ids = selectedIdsOrRecent();
-  if (!ids.length) { toast('墙内暂无内容可提问', 'warn'); return; }
+  if (!ids.length) { toast('当前范围暂无可用条目，请检查筛选或重新选择', 'warn'); return; }
   const btn = $('btnAsk');
   btn.disabled = true; btn.textContent = '思考中…';
   $('aiOutput').insertAdjacentHTML('beforeend',
@@ -1419,9 +1588,7 @@ function renderMd(src) {
 
 /* ---------- AI 面板收起/展开 ---------- */
 function setAiPanel(open) {
-  $('aiPanel').classList.toggle('closed', !open);
   $('aiPanel').classList.toggle('open', open);
-  $('aiTab').hidden = open;
 }
 
 /* =====================================================================
@@ -1497,13 +1664,23 @@ async function fillPluginCard(p) {
   if (pst) renderProbeState(pst, cfg._cookieStatus);
 }
 /* ---------- 主导航：渲染 / 切换（换分区=整墙波次重排） ---------- */
+function navItemHtml(v, on) {
+  return '<button type="button" class="nav-item' + (on ? ' on' : '') + '" data-view="' + v.id +
+    '" title="' + v.label + '">' +
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + NAV_ICONS[v.id] + '</svg>' +
+    '<span class="lbl">' + v.label + '</span></button>';
+}
+/* 侧栏 + 底部导航同源渲染；顶栏页标题跟随视图（VaultAI 式：标题上收顶栏，页面省一行） */
 function renderNav() {
-  const tabs = NAV_DEFS.filter((v) => navAvailable(v.id)).map((v) =>
-    '<button type="button" class="nav-tab' + (S.view === v.id && !S.adminOpen ? ' on' : '') +
-    '" data-view="' + v.id + '">' + v.label + '</button>'
-  ).join('');
-  $('navBar').innerHTML = tabs + '<span class="fgrow"></span>' +
-    '<button type="button" class="nav-tab' + (S.adminOpen ? ' on' : '') + '" data-view="admin">管理</button>';
+  const on = (id) => !S.adminOpen && S.view === id;
+  const mains = NAV_DEFS.filter((v) => v.group === 'main' && navAvailable(v.id));
+  const subs = NAV_DEFS.filter((v) => v.group === 'sub' && navAvailable(v.id));
+  const mainHtml = mains.map((v) => navItemHtml(v, on(v.id))).join('');
+  const subHtml = subs.map((v) => navItemHtml(v, on(v.id))).join('');
+  const adminHtml = navItemHtml({ id: 'admin', label: '管理' }, S.adminOpen);
+  $('sideNav').innerHTML = mainHtml + '<span class="side-sep"></span>' + subHtml + adminHtml;
+  $('bottomNav').innerHTML = mainHtml + subHtml + adminHtml;
+  $('pageTitle').textContent = S.adminOpen ? '管理' : viewDef().label;
 }
 /* 只换地址栏不进历史栈：回退键不刷出一串中间态 */
 function setHash(h) {
@@ -1515,6 +1692,7 @@ function switchView(id) {
   if (S.adminOpen) closeAdmin();
   if (S.view === id) return;
   S.view = id;
+  S.selected.clear();
   S.filters.source = '';   // 源筛选不跨分区
   try { localStorage.setItem('fathom-view', id); } catch (e) { /* 隐私模式无碍 */ }
   renderNav();
@@ -1544,8 +1722,8 @@ function openAdmin() {
   closeDrawer();
   closePreview();
   $('filterBar').hidden = true;
-  $('appBody').hidden = true;
-  $('aiTab').hidden = true;
+  $('wallScroll').hidden = true;
+  $('candidateTools').hidden = true;
   $('adminView').hidden = false;
   renderAdmin();
   renderNav();
@@ -1555,9 +1733,8 @@ function closeAdmin() {
   if (!S.adminOpen) return;
   S.adminOpen = false;
   $('adminView').hidden = true;
-  $('filterBar').hidden = false;
-  $('appBody').hidden = false;
-  $('aiTab').hidden = $('aiPanel').classList.contains('open');
+  $('wallScroll').hidden = false;
+  renderAll();
   renderNav();
   setHash(S.view === 'home' ? '' : '#' + S.view);
 }
@@ -1633,13 +1810,21 @@ async function reloadPlugins() {
  * 事件接线 + 启动
  * ===================================================================== */
 function wireEvents() {
+  wireCandidates();
   $('entryForm').addEventListener('submit', onEntrySubmit);
   $('entryInput').addEventListener('input', updateEntryHint);
 
-  $('navBar').addEventListener('click', (e) => {
-    const t = e.target.closest('.nav-tab[data-view]');
+  const navClick = (e) => {
+    const t = e.target.closest('.nav-item[data-view]');
     if (t) switchView(t.dataset.view);
+  };
+  $('sideNav').addEventListener('click', navClick);
+  $('bottomNav').addEventListener('click', navClick);
+  $('sideToggle').addEventListener('click', () => {
+    const min = $('sidebar').classList.toggle('min');
+    try { localStorage.setItem('fathom-side', min ? 'min' : ''); } catch (e) { /* 隐私模式无碍 */ }
   });
+  $('btnAi').addEventListener('click', () => setAiPanel(!$('aiPanel').classList.contains('open')));
 
   $('filterBar').addEventListener('click', (e) => {
     const btn = e.target.closest('.chip[data-f]');
@@ -1652,6 +1837,12 @@ function wireEvents() {
   });
 
   $('wall').addEventListener('click', (e) => {
+    const go = e.target.closest('[data-goto]');   // 首页驾驶舱的跳转件（tile/zone/查看全部）
+    if (go) {
+      if (go.dataset.star === '1') S.filters.starred = true;
+      switchView(go.dataset.goto);
+      return;
+    }
     const card = e.target.closest('.card');
     if (!card) return;
     const id = card.dataset.id;
@@ -1680,7 +1871,7 @@ function wireEvents() {
       toggleStar(S.drawerId, null).then(() => {
         const it = S.items.find((x) => x.id === S.drawerId);
         if (it) renderDrawer(it);
-        renderWall();
+        renderAll();
       });
     }
   });
@@ -1737,7 +1928,6 @@ function wireEvents() {
   });
 
   $('aiClose').addEventListener('click', () => setAiPanel(false));
-  $('aiTab').addEventListener('click', () => setAiPanel(true));
   $('btnCompare').addEventListener('click', runCompare);
   $('btnAsk').addEventListener('click', runAsk);
   $('askInput').addEventListener('keydown', (e) => {
@@ -1758,7 +1948,8 @@ function wireEvents() {
 
 async function boot() {
   wireEvents();
-  setAiPanel(!window.matchMedia('(max-width:900px)').matches);
+  setAiPanel(false);   // AI 浮入抽屉按需唤起（顶栏 ✦AI），不再常驻挤墙
+  try { if (localStorage.getItem('fathom-side') === 'min') $('sidebar').classList.add('min'); } catch (e) { /* 隐私模式无碍 */ }
   try {
     S.plugins = normPlugins(await api('/api/plugins'));
     S.demo = false;
@@ -1776,7 +1967,7 @@ async function boot() {
   /* 恢复上次分区（localStorage 记忆，深链 #house/#car 覆盖）；组内无可用源回落首页 */
   let v = 'home';
   try { v = localStorage.getItem('fathom-view') || 'home'; } catch (e) { /* 隐私模式无碍 */ }
-  if (/^#(house|car)$/.test(location.hash)) v = location.hash.slice(1);
+  if (/^#(all|house|car|candidates)$/.test(location.hash)) v = location.hash.slice(1);
   S.view = navAvailable(v) ? v : 'home';
   renderNav();
   if (/^#admin/.test(location.hash)) openAdmin();   // 深链 #admin：直达管理视图

@@ -1,6 +1,8 @@
 FROM node:20-alpine
 WORKDIR /app
 COPY server.js index.html ./
+COPY lib ./lib
+COPY web ./web
 COPY plugins ./plugins
 COPY vendor ./vendor
 COPY data/config.example.json /app/data/config.example.json

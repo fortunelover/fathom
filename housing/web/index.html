@@ -116,6 +116,25 @@ main { display:flex; flex-direction:column; min-height:0; }
   border:1px solid var(--border); border-radius:var(--r-ctl); font-size:11px; color:var(--text-muted);
   padding:4px 10px; box-shadow:0 2px 8px rgba(0,0,0,.08); max-width:250px;
 }
+/* 地图数字气泡（区级） */
+.hr-bubble span {
+  display:inline-flex; align-items:center; gap:4px; white-space:nowrap;
+  background:var(--accent); color:#fff; font-size:11.5px; line-height:1;
+  padding:6px 11px; border-radius:999px; box-shadow:0 2px 8px rgba(0,120,212,.4);
+  border:1.5px solid #fff; cursor:pointer; transition:transform var(--tr);
+}
+.hr-bubble b { font-size:13px; font-weight:700; }
+.hr-bubble.big span { background:var(--accent-hover); font-size:12.5px; padding:8px 14px; }
+.hr-bubble span:hover { transform:scale(1.08); }
+/* 楼盘级点位 */
+.hr-pt span {
+  display:inline-flex; align-items:center; justify-content:center;
+  min-width:24px; height:24px; border-radius:50%; padding:0 5px;
+  background:var(--accent); color:#fff; font-size:11.5px; font-weight:700;
+  border:2px solid #fff; box-shadow:0 1px 5px rgba(0,120,212,.5); cursor:pointer;
+  transition:transform var(--tr);
+}
+.hr-pt span:hover { transform:scale(1.15); }
 .listhead .sel {
   margin-left:auto; font:inherit; font-size:12px; color:var(--text-secondary);
   border:1px solid var(--border); border-radius:var(--r-ctl); background:var(--bg-card);
@@ -256,6 +275,7 @@ main { display:flex; flex-direction:column; min-height:0; }
         <div class="vtabs">
           <button class="vtab on" id="vtList" onclick="setView('list')">列表</button>
           <button class="vtab" id="vtMap" onclick="setView('map')">地图</button>
+          <button class="vtab" id="vtBld" onclick="setView('buildings')">楼盘</button>
         </div>
         <select class="sel" id="sortSel" onchange="renderRows()">
           <option value="price_asc">总价 ↑</option>
@@ -506,22 +526,75 @@ buildPop(); loadStats(); query(); loadXqs();
 </script>
 <script src="lib/leaflet.js"></script>
 <script>
-const DIST_COORDS = {   /* 深圳九区中心（气泡级精度足够） */
-  '南山区':[113.9302,22.5333],'福田区':[114.0557,22.5223],'罗湖区':[114.1314,22.5484],
-  '宝安区':[113.8831,22.5552],'龙岗区':[114.2474,22.7192],'龙华区':[114.0369,22.6537],
-  '盐田区':[114.2354,22.5574],'光明区':[113.9358,22.7489],'坪山区':[114.3523,22.6907]
+const DIST_COORDS = {   /* 深圳九区中心（气泡级精度足够）— Leaflet 纬经序 [lat,lng] */
+  '南山区':[22.5333,113.9302],'福田区':[22.5223,114.0557],'罗湖区':[22.5484,114.1314],
+  '宝安区':[22.5552,113.8831],'龙岗区':[22.7192,114.2474],'龙华区':[22.6537,114.0369],
+  '盐田区':[22.5574,114.2354],'光明区':[22.7489,113.9358],'坪山区':[22.6907,114.3523]
 };
 let mapObj = null, lastDistricts = [];
 
 function setView(v){
+  window.__view = v;
   $('vtList').classList.toggle('on', v==='list');
   $('vtMap').classList.toggle('on', v==='map');
+  $('vtBld').classList.toggle('on', v==='buildings');
   $('listwrap').style.display = v==='list' ? '' : 'none';
-  $('mapwrap').style.display = v==='map' ? 'block' : 'none';
-  if(v==='map'){
+  $('mapwrap').style.display = (v==='map'||v==='buildings') ? 'flex' : 'none';
+  if(v!=='list'){
     if(!mapObj) initMap();
     else setTimeout(()=>mapObj.invalidateSize(), 60);
+    if(v==='buildings'){
+      if(distLayer && mapObj) mapObj.removeLayer(distLayer);   // 区级层让位
+      drawBuildings();
+    } else if(distLayer && mapObj && !mapObj.hasLayer(distLayer)){
+      mapObj.addLayer(distLayer);                               // 回区级视图补回
+      if(bldLayer) mapObj.removeLayer(bldLayer);
+    }
   }
+}
+/* BD09(百度系)→GCJ02(高德瓦片) 近似转换——房天下坐标疑似百度系 */
+function bd2gcj(lat, lng){
+  const x = lng - 0.0065, y = lat - 0.006;
+  const z = Math.sqrt(x*x + y*y) - 0.00002*Math.sin(y*Math.PI*3000/180);
+  const t = Math.atan2(y, x) - 0.000003*Math.cos(x*Math.PI*3000/180);
+  return [z*Math.sin(t), z*Math.cos(t)];
+}
+let bldLayer = null;
+async function drawBuildings(){
+  if(!mapObj) return;
+  const rows = await (await fetch('api/map')).json();
+  if(bldLayer){ mapObj.removeLayer(bldLayer); }
+  bldLayer = L.layerGroup().addTo(mapObj);
+  const groups = {};
+  rows.forEach(r=>{
+    const key = (r.community_name||'未知名') + '|' + r.mlat.toFixed(4) + ',' + r.mlng.toFixed(4);
+    (groups[key] = groups[key] || {name:r.community_name, lat:r.mlat, lng:r.mlng, rows:[]}).rows.push(r);
+  });
+  Object.values(groups).forEach(g=>{
+    const [lat,lng] = bd2gcj(g.lat, g.lng);
+    const icon = L.divIcon({
+      className: 'hr-pt',
+      html: `<span>${g.rows.length}</span>`,
+      iconSize: null, iconAnchor: [12,12]
+    });
+    L.marker([lat,lng], {icon}).addTo(bldLayer).on('click', ()=>{
+      const list = g.rows.slice(0,5).map(r=>`
+        <div style="display:flex;gap:8px;align-items:baseline;padding:3px 0;border-top:1px solid #f0f0f0">
+          <a href="${r.url}" target="_blank" style="flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#1a1a1a;text-decoration:none">${r.layout||''} ${r.area_sqm||''}㎡ ${r.community_name||''}</a>
+          <b style="color:#ef4444;white-space:nowrap">${r.total_price_wan}万</b>
+        </div>`).join('');
+      L.popup({minWidth:240, maxWidth:300})
+        .setLatLng([lat,lng])
+        .setContent(`<div style="font:12px/1.6 'Segoe UI','Microsoft YaHei',sans-serif">
+          <b style="font-size:13px">${g.name||'小区'}</b> <span style="color:#6f6f6f">${g.rows.length} 套在售</span>
+          ${list}${g.rows.length>5?`<div style="color:#6f6f6f;padding-top:3px">…共 ${g.rows.length} 套</div>`:''}
+        </div>`)
+        .openOn(mapObj);
+    });
+  });
+  const total = Object.values(groups).reduce((a,g)=>a+g.rows.length,0);
+  $('mapnote').textContent = `楼盘级落图 ${total} 套 / ${Object.keys(groups).length} 个小区 · 点数字看房源（房天下坐标，其他源同小区借用）`;
+  mapObj.setView([22.60,114.10], 11);
 }
 function initMap(){
   mapObj = L.map('map', {attributionControl:false}).setView([22.62,114.12], 10);
@@ -532,18 +605,29 @@ function initMap(){
   setTimeout(()=>{ if(mapObj && !mapObj.__drawn && lastDistricts.length){ drawBubbles(lastDistricts); } }, 900);
   const unmarked = window.__total - lastDistricts.reduce((a,x)=>a+x.n,0);
   $('mapnote').textContent = unmarked > 0
-    ? `气泡=各区在售套数，点气泡看样本 · 另有 ${unmarked} 套未标区（房天下源，小区归一后落图）`
-    : '气泡=各区在售套数，点气泡看样本房源';
+    ? `各区在售套数 · 点气泡看样本 · 另有 ${unmarked} 套未标区`
+    : '各区在售套数 · 点气泡看样本房源';
 }
+let distLayer = null;
 function drawBubbles(ds){
-  if(!mapObj) return;
+  if(!mapObj || !ds || !ds.length) return;   // 空数据不占 __drawn 位，让兜底补画
+  if(window.__view === 'buildings'){          // 楼盘视图不画区级层（兜底 timer 也走这里）
+    if(distLayer && mapObj.hasLayer(distLayer)) mapObj.removeLayer(distLayer);
+    return;
+  }
   if(mapObj.__drawn) return;
   mapObj.__drawn = true;
+  distLayer = L.layerGroup().addTo(mapObj);
   ds.forEach(d=>{
     const c = DIST_COORDS[d.name]; if(!c) return;
-    L.circleMarker(c, {radius:11+Math.sqrt(d.n)*3.2, color:'#fff', weight:2, fillColor:'#0078d4', fillOpacity:.5})
-      .addTo(mapObj)
-      .bindTooltip(`${d.name} ${d.n} 套`, {direction:'top', offset:[0,-6]})
+    const big = d.n >= 8;
+    const icon = L.divIcon({
+      className: 'hr-bubble' + (big ? ' big' : ''),
+      html: `<span>${d.name.replace('区','')}<b>${d.n}</b></span>`,
+      iconSize: null, iconAnchor: [big?46:38, big?23:19]
+    });
+    L.marker(c, {icon})
+      .addTo(distLayer)
       .on('click', async ()=>{
         const rows = await (await fetch('api/listings?district='+encodeURIComponent(d.name)+'&limit=3')).json();
         const top = rows.slice(0,3).map(r=>`<div>${r.community_name||''} · ${r.layout||''} · <b style="color:#ef4444">${r.total_price_wan}万</b></div>`).join('');

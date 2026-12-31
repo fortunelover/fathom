@@ -17,6 +17,14 @@
  *       mode='parseLink' input=链接   → Item[]（通常 1 条）
  *       config = 本插件配置（data/plugin-config.json 里本 id 节，cookie 等从这拿）
  *       fetcher = 宿主注入的受控 fetch（见铁律 1）
+ *   async prepareCollect({ item, config, fetcher }) -> Item    // 可选：按原链接核对预览，失败时 throw
+ *   async catalog({ query, config, fetcher, dataDir }) -> {items, observedAt, sampled, ...}
+ *       可选，浏览快照只用于筛选。数据源负责声明范围、采集时间及缓存状态。
+ *   async recheck({ item, config, fetcher }) -> Item          // 可选：复查同一原链接，返回 lastVerifiedAt
+ *       原站明确撤下时抛出 code 为 LISTING_UNAVAILABLE 的错误，网络或解析错误不能更改状态。
+ *   observationKey: 'price',       // 可选：记录 extra 中这个字段的历次变化
+ *   coverHosts: ['img.example.org'], // 可选：仅允许插件返回的地址作为图片缓存来源
+ *   normalizeManualURL(url: URL, verified: boolean) -> string  // 可选：手动录入链接校验、去重
  *   async download({ item, targetDir, fetcher }) -> { files: [绝对路径] }
  *       // 仅 roles 含 'download' 时必须提供；不提供的插件由宿主按 item.media[] 代抓
  *   fieldHints: [{ key:'price', label:'价格', type:'string' }, ...]

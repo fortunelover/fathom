@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#ffffff">
+  <meta name="referrer" content="no-referrer">
+  <title>Fathom</title>
+  <link rel="icon" href="web/mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+  <link rel="stylesheet" href="web/shell.css">
+  <link rel="stylesheet" href="web/listings.css">
+  <link rel="stylesheet" href="web/dialogs.css">
+  <link rel="stylesheet" href="web/workspace.css">
+  <link rel="stylesheet" href="web/map.css">
+  <link rel="stylesheet" href="web/xhs-account.css">
+  <script defer src="vendor/leaflet/leaflet.js"></script>
+  <script type="module" src="web/app.js"></script>
+</head>
+<body>
+  <header class="top">
+    <div class="wrap bar">
+      <a class="wordmark" id="home" href="#house"><img src="web/mark.svg" alt="" width="31" height="31"><span>Fathom</span></a>
+      <nav id="nav" aria-label="主导航"></nav>
+      <div class="tools" id="tools"></div>
+    </div>
+  </header>
+  <main class="wrap" id="screen">
+    <h1 class="sr" id="heading">Fathom</h1>
+    <div id="overview"></div>
+    <div id="searchbar"></div>
+    <div class="layout">
+      <aside id="rail" aria-label="筛选"></aside>
+      <section id="results" aria-labelledby="heading" tabindex="-1">
+        <div id="scope"></div>
+        <div id="messages"></div>
+        <div id="cards" class="cards"></div>
+        <div id="pager"></div>
+      </section>
+    </div>
+  </main>
+  <div id="selection" hidden></div>
+  <div id="toast" role="status" aria-live="polite"></div>
+  <dialog id="modal" aria-labelledby="modalName"></dialog>
+  <noscript>浏览和保存挂牌需要启用 JavaScript。</noscript>
+</body>
+</html>

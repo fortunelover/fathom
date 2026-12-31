@@ -5,8 +5,10 @@
 - 区级路径 /esf/a3/ 式（a3=南山）；商圈路径 /esf/a3q14/
 """
 import re
+from html import unescape
+from urllib.parse import urlsplit
 
-from core.db import upsert_listing
+from core.crawl import fetch_pages
 from core.registry import PluginBase
 from core.session import PoliteSession
 
@@ -19,26 +21,46 @@ class LeyoujiaPlugin(PluginBase):
     CHANNELS = frozenset({"sell"})
     NEEDS = frozenset({"http"})
 
-    def list_url(self, cfg, district=None, page=1):
-        path = "/esf/" + (district + "/" if district else "")
+    def list_url(self, cfg, district=None, page=1, keyword=None):
+        if keyword is not None:
+            if district or not re.fullmatch(r"[1-9]\d{0,11}", str(keyword)):
+                raise ValueError("乐有家小区切片只接受小区数字编号，不能与地区混用")
+            path = f"/xq/detail/esf/{keyword}/"
+        else:
+            if district and not re.fullmatch(r"a\d+(?:q\d+)?", district):
+                raise ValueError("乐有家区域格式为 a3（区）或 a3q14（商圈）")
+            path = "/esf/" + (district + "/" if district else "")
         if page > 1:
-            path += f"pg{page}/"  # 翻页式未实测，实抓走 pg1×筛选切片
+            path += f"n{page}/"
         return (cfg.get("base") or BASE).rstrip("/") + path
 
     def parse_list_html(self, html, url=""):
         recs = []
+        community = re.match(r"/xq/detail/esf/(\d+)(?:/|$)", urlsplit(url).path)
+        if community:
+            # 小区挂牌用纯文本属性行，页面下方可能另有相邻小区推荐。
+            if re.search(r"共找到\s*<em>\s*0\s*</em>", html):
+                return []
+            html = html.split('class="list-box"', 1)[-1].split("</ul>", 1)[0]
         for chunk in html.split('<p class="tit">')[1:]:
-            chunk = chunk[:4000]  # 单条边界保险
+            chunk = chunk.split("</li>", 1)[0][:4000]
 
             m = re.search(r'href="/esf/detail/([A-Za-z0-9]+)".{0,400}?title="([^"]+)"', chunk, re.S)
             if not m:
                 continue
             rec = {"source": self.SOURCE, "source_listing_id": m.group(1),
-                   "url": f"{BASE}/esf/detail/{m.group(1)}", "title": m.group(2).strip()}
+                   "url": f"{BASE}/esf/detail/{m.group(1)}", "title": unescape(m.group(2)).strip()}
 
             lm = re.search(r"(\d+室\d+厅\d*卫?)", chunk)
             if lm:
                 rec["layout"] = lm.group(1)
+            elif community:
+                layout = re.search(r"([1-9一二两三四五六七八九])[室房](?:([0-9零一二两三四五六七八九])厅)?", rec["title"])
+                if layout:
+                    numbers = str.maketrans("零一二两三四五六七八九", "01223456789")
+                    rec["layout"] = layout[1].translate(numbers) + "室"
+                    if layout[2]:
+                        rec["layout"] += layout[2].translate(numbers) + "厅"
             om = re.search(r"朝([东北南西]{1,4})[<\s]", chunk)
             if om:
                 rec["orientation"] = om.group(1)
@@ -66,6 +88,25 @@ class LeyoujiaPlugin(PluginBase):
                 rec["district"] = d if d.endswith("区") else d + "区"
                 rec["bizcircle"] = gm.group(2)
 
+            if community:
+                attrs = re.findall(r'<p class="attr">(.*?)</p>', chunk, re.S)
+                if len(attrs) < 3:
+                    continue
+                lines = [[s.strip() for s in unescape(re.sub(r"<[^>]+>", "", a)).split("|")]
+                         for a in attrs[:3]]
+                if not lines[0][0]:
+                    continue
+                rec["source_community_id"] = community[1]
+                rec["community_name"] = lines[0][0]
+                if re.fullmatch(r"[东北南西]{1,4}", lines[1][0]):
+                    rec["orientation"] = lines[1][0]
+                if len(lines[1]) > 1 and "装" in lines[1][1]:
+                    rec["decoration"] = lines[1][1]
+                area, _, circle = lines[2][0].partition("-")
+                if circle and area:
+                    rec["district"] = area if area.endswith("区") else area + "区"
+                    rec["bizcircle"] = circle
+
             sp = re.search(r'class="salePrice">([\d.]+)<', chunk)
             if sp:
                 rec["total_price_wan"] = float(sp.group(1))
@@ -76,7 +117,7 @@ class LeyoujiaPlugin(PluginBase):
             pm = re.search(r"(近期降价\d+万|近期涨价\d+万)", chunk)
             if pm:
                 rec["price_tip"] = pm.group(1)
-            labs = [x.strip() for x in re.findall(r'class="lab[^"]*">([^<]+)<', chunk)]
+            labs = [x.strip() for x in re.findall(r'class="lab[^"]*">([^<]+)<', chunk) if x.strip()]
             if labs:
                 rec["tags"] = "；".join(dict.fromkeys(labs))  # 去重保序
 
@@ -132,16 +173,5 @@ class LeyoujiaPlugin(PluginBase):
         conn.commit()
         return rec
 
-    def fetch_list(self, conn, cfg, district=None, page=1):
-        s = PoliteSession(self.SOURCE, cfg)
-        url = self.list_url(cfg, district, page)
-        name = f"{district or 'all'}-pg{page}"
-        html = s.get(url, referer=BASE, kind="list", name=name)
-        s.save_raw("list", name, html, url, conn=conn)
-        recs = self.parse_list_html(html, url)
-        counts = {"new": 0, "price": 0, "same": 0}
-        for rec in recs:
-            _, kind = upsert_listing(conn, rec)
-            counts[kind] += 1
-        conn.commit()
-        return len(recs), counts
+    def fetch_list(self, conn, cfg, district=None, page=1, keyword=None, **options):
+        return fetch_pages(self, conn, cfg, district, page, keyword=keyword, **options)

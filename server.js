@@ -8,12 +8,14 @@
 'use strict';
 const http = require('http');
 const https = require('https');
-const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 
 const ROOT = __dirname;
-const DATA = path.join(ROOT, 'data');
+const DATA = path.resolve(process.env.FATHOM_DATA || path.join(ROOT, 'data'));
+fs.mkdirSync(DATA, { recursive: true });
+const WEB = path.join(ROOT, 'web');
+const review = process.env.FATHOM_UI === 'listings';
 const PLUGINS_DIR = path.join(ROOT, 'plugins');
 const CFG_PATH = path.join(DATA, 'config.json');
 const ITEMS_PATH = path.join(DATA, 'items.json');
@@ -41,15 +43,9 @@ function config() {
   cfg.fetch = cfg.fetch || {};
   return cfg;
 }
-function nowISO() {
-  const d = new Date();
-  const off = -d.getTimezoneOffset();
-  const sign = off >= 0 ? '+' : '-';
-  const pad = n => String(Math.abs(n)).padStart(2, '0');
-  return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) +
-    'T' + pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds()) +
-    sign + pad(Math.floor(Math.abs(off) / 60)) + ':' + pad(Math.abs(off) % 60);
-}
+const { nowISO } = require('./plugins/base');
+const { openLibrary } = require('./lib/library');
+const { itemActions } = require('./lib/items-api');
 
 /* ---------- 插件装载器 ---------- */
 let plugins = [];
@@ -150,7 +146,7 @@ function savePluginConfig(id, patch) {
 }
 
 function makeFetcher(mod) {
-  const minMs = Math.max(0, Number(config().fetch.min_interval_ms ?? 3000));
+  const minMs = Math.max(3000, Number(config().fetch.min_interval_ms) || 3000);
   const wantCookie = !!(mod.configSchema && mod.configSchema.cookie);
   return function fetcher(url, opts = {}) {
     let host = '';
@@ -166,7 +162,7 @@ function makeFetcher(mod) {
         if (ck) headers['Cookie'] = ck;
       }
       Object.assign(headers, opts.headers || {});
-      return httpGet(url, { headers, timeout: opts.timeout || Number(config().fetch.timeout_ms || 30000) });
+      return httpGet(url, { headers, redirects: opts.redirects, timeout: opts.timeout || Number(config().fetch.timeout_ms || 30000) });
     });
   };
 }
@@ -206,16 +202,34 @@ function scheduleCookieProbes() {
 }
 
 /* ---------- 条目库 ---------- */
-let itemsCache = null;
-function loadItems() {
-  if (!itemsCache) itemsCache = readJSON(ITEMS_PATH, []);
-  if (!Array.isArray(itemsCache)) itemsCache = [];
-  return itemsCache;
-}
-function saveItems() { writeJSON(ITEMS_PATH, loadItems()); }
-function itemId(source, url) {
-  return crypto.createHash('sha1').update(String(source) + '\n' + String(url)).digest('hex').slice(0, 16);
-}
+const references = require('./lib/references').references(path.join(DATA,'references.json'), writeJSON);
+const { openCommunities, fetchAndSaveCommunity, cleanCommunityName, compact: compactCommunity } = require('./lib/house-community');
+const houseCommunities = openCommunities(path.join(DATA, 'house-communities.json'), writeJSON);
+const { openCoords } = require('./lib/house-coords');
+const { readLaunchArchives, importFilings } = require('./lib/house-launch');
+const houseCoords = openCoords(path.join(DATA, 'community-coords.json'), writeJSON, {
+  houseDbPath: path.join(ROOT, 'housing', 'data', 'house.db'),
+  watchedStore: houseCommunities,
+});
+const communityFetches = new Map();
+const coordFetches = new Map();
+const {createAccount,permittedHere}=require('./lib/xhs-account');
+const xhsAccount=createAccount({vault:require('./lib/xhs-vault').openVault(DATA)});
+const library = openLibrary(ITEMS_PATH, writeJSON);
+const loadItems = library.all;
+const saveItems = library.persist;
+const items = itemActions({
+  library, pluginById, pluginEnabled, pluginConfig, makeFetcher, dataDir: DATA,
+  afterSave({ added, refreshed, downloads }) {
+    if (added.length || refreshed.length) log('collect', '新增 ' + added.length + ' 条，更新 ' + refreshed.length + ' 条');
+    for (const item of downloads) fetchMediaFor(item).catch(e => log('media', e.message));
+    for (const item of added) {
+      // Structured sources are usable offline. AI remains available on request.
+      if (pluginById(item.source)?.observationKey || config().ai.enabled === false) continue;
+      aiProcessItem(item).catch(e => log('ai', e.message));
+    }
+  },
+});
 
 function extFrom(url, ctype) {
   const ct = String(ctype || '').toLowerCase();
@@ -301,6 +315,7 @@ function callLLMOnce(aiCfg, system, user) {
 }
 async function callLLM(system, user) {
   const aiCfg = config().ai || {};
+  if (aiCfg.enabled === false) throw new Error('当前实例未启用 AI');
   let lastErr = null;
   for (let i = 1; i <= 3; i++) {
     try { return await callLLMOnce(aiCfg, system, user); }
@@ -384,7 +399,7 @@ function sourceText(item) {
     : '';
   const aiTxt = (item.ai && item.ai.summary) ? '摘要：' + item.ai.summary : '';
   return '[' + item.n + '] ' + (item.title || '（无标题）') +
-    '\n来源：' + item.source + '｜作者：' + (item.author || '-') +
+    '\n来源：' + (item.sourceLabel || item.source) + '｜作者：' + (item.author || '-') +
     (extra ? '\n结构化：' + extra : '') +
     (stats ? '\n数据：' + stats : '') +
     '\n正文：' + String(item.desc || '').slice(0, 1500) +
@@ -398,11 +413,15 @@ function extractLink(text) {
   if (!m) return null;
   return m[0].replace(/[)\]}>.,;:!?"」』）】》、，。！？；：]+$/, '');
 }
-async function handleResolve(input) {
+async function handleResolve(input, sources) {
   const link = extractLink(input);
+  const inScope = p => pluginEnabled(p.id) && (!Array.isArray(sources) || sources.includes(p.id));
   if (link) {
-    const claimers = plugins.filter(p => pluginEnabled(p.id) && p.roles.includes('parseLink') && (() => { try { return p.canHandle(link); } catch { return false; } })());
-    if (!claimers.length) return { ok: false, error: '没有源插件认领这个链接', results: [] };
+    const claimers = plugins.filter(p => inScope(p) && p.roles.includes('parseLink') && (() => { try { return p.canHandle(link); } catch { return false; } })());
+    if (!claimers.length) {
+      const names = plugins.filter(p => inScope(p) && p.roles.includes('parseLink')).map(p => p.name);
+      return { ok: false, error: names.length ? '当前支持解析的来源为' + names.join('、') : '当前分区没有可用的链接解析来源', results: [] };
+    }
     const results = [];
     for (const p of claimers) {
       try {
@@ -417,7 +436,7 @@ async function handleResolve(input) {
     return { ok: results.some(r => r.ok), results };
   }
   /* 非链接 → 关键词，扇出所有启用的 search 位插件；各自的错各自成条目，不连坐 */
-  const searchers = plugins.filter(p => pluginEnabled(p.id) && p.roles.includes('search'));
+  const searchers = plugins.filter(p => inScope(p) && p.roles.includes('search'));
   if (!searchers.length) return { ok: false, error: '没有可用的搜索源插件', results: [] };
   const settled = await Promise.allSettled(searchers.map(p =>
     p.resolve({ input: String(input).trim(), mode: 'search', config: pluginConfig(p.id), fetcher: makeFetcher(p) })));
@@ -435,6 +454,7 @@ async function handleResolve(input) {
 
 /* ---------- HTTP 服务 ---------- */
 const MIME = {
+  '.mjs': 'text/javascript; charset=utf-8',
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp',
   '.gif': 'image/gif', '.avif': 'image/avif', '.svg': 'image/svg+xml', '.mp4': 'video/mp4',
@@ -442,7 +462,7 @@ const MIME = {
 };
 function serveFile(res, full, root) {
   const rel = path.resolve(full);
-  if (!rel.startsWith(path.resolve(root))) { res.writeHead(403); res.end('不许越界'); return; }
+  if (!rel.startsWith(path.resolve(root) + path.sep)) { res.writeHead(403); res.end('不许越界'); return; }
   if (!fs.existsSync(rel) || !fs.statSync(rel).isFile()) { res.writeHead(404); res.end('not found'); return; }
   res.writeHead(200, { 'Content-Type': MIME[path.extname(rel).toLowerCase()] || 'application/octet-stream', 'Cache-Control': 'no-store' });
   fs.createReadStream(rel).pipe(res);
@@ -467,18 +487,162 @@ async function readBodyJSON(req) {
 }
 
 const server = http.createServer(async (req, res) => {
-  const u = new URL(req.url, 'http://x');
-  const p = decodeURIComponent(u.pathname);
   try {
+    const u = new URL(req.url, 'http://x');
+    const p = decodeURIComponent(u.pathname);
     /* 静态：/ → index.html；/media/* → data/media/ */
     if (req.method === 'GET' && (p === '/' || p === '/index.html')) {
+      if (review && process.env.FATHOM_HOST === '127.0.0.1') res.setHeader('X-Frame-Options','DENY');
+      const base = review ? WEB : ROOT;
+      return serveFile(res, path.join(base, 'index.html'), base);
+    }
+    if (req.method === 'GET' && p === '/library.html') {
       return serveFile(res, path.join(ROOT, 'index.html'), ROOT);
+    }
+    if (req.method === 'GET' && p.startsWith('/web/')) {
+      return serveFile(res, path.join(WEB, p.slice(5)), WEB);
     }
     if (req.method === 'GET' && p.startsWith('/media/')) {
       return serveFile(res, path.join(MEDIA_DIR, '.' + p.slice('/media'.length)), MEDIA_DIR);
     }
     if (req.method === 'GET' && p.startsWith('/vendor/')) {
       return serveFile(res, path.join(VENDOR_DIR, '.' + p.slice('/vendor'.length)), VENDOR_DIR);
+    }
+
+    if (p.startsWith('/api/xhs-account/')) {
+      if (!permittedHere(req) || process.env.FATHOM_HOST !== '127.0.0.1')
+        return sendJSON(res,{ok:false,error:'绑定仅在本机预览中可用'},403);
+      const action=p.slice('/api/xhs-account/'.length);
+      if (!['status','start','poll','cancel','check','revoke','forget'].includes(action))
+        return sendJSON(res,{ok:false,error:'账号操作不存在'},404);
+      let body;
+      try { body=JSON.parse(await readBody(req,2048)); }
+      catch { return sendJSON(res,{ok:false,error:'账号请求格式错误'},400); }
+      const state=await xhsAccount.run(action,body);
+      return sendJSON(res,{ok:true,state});
+    }
+    if (p === '/api/market/review') {
+      if (!review || process.env.FATHOM_HOST!=='127.0.0.1' || DATA!==path.join(ROOT,'.review') || !permittedHere(req))
+        return sendJSON(res,{ok:false,error:'调研导入仅限本机预览'},403);
+      const {importMarket}=await import('./lib/market-import.mjs');
+      let input;
+      try { input=JSON.parse(await readBody(req,1024*1024)); }
+      catch { return sendJSON(res,{ok:false,error:'调研数据格式错误'},400); }
+      return sendJSON(res,{ok:true,...importMarket(input,references)});
+    }
+    if (p === '/api/references' && req.method === 'GET') {
+      return sendJSON(res,{ok:true,rows:references.list(),ocr:process.platform==='win32'});
+    }
+    if (req.method === 'POST' && (p === '/api/references' || p === '/api/references/ocr')) {
+      if (!/^application\/json\b/i.test(req.headers['content-type'] || '') ||
+          (req.headers.origin && new URL(req.headers.origin).host !== req.headers.host))
+        return sendJSON(res,{ok:false,error:'仅接受本站 JSON 请求'},403);
+      const body = await readBodyJSON(req);
+      if (p.endsWith('/ocr')) {
+        return sendJSON(res,{ok:true,text:await require('./lib/ocr').recognize(body.png)});
+      }
+      const { manualWarnings } = await import('./lib/market-review.mjs');
+      return sendJSON(res,{ok:true,...references.change(body,manualWarnings)});
+    }
+    if (p === '/api/house/communities' && req.method === 'GET') {
+      return sendJSON(res, { ok: true, communities: houseCommunities.summaries() });
+    }
+    if (req.method === 'POST' && (p === '/api/house/communities' || p === '/api/house/communities/remove')) {
+      if (!/^application\/json\b/i.test(req.headers['content-type'] || '') ||
+          (req.headers.origin && new URL(req.headers.origin).host !== req.headers.host))
+        return sendJSON(res, { ok: false, error: '仅接受本站 JSON 请求' }, 403);
+      const body = await readBodyJSON(req);
+      if (p.endsWith('/remove')) {
+        const name = cleanCommunityName(body?.name);
+        houseCommunities.remove(name);
+        pluginById('house')?.clearCache?.();
+        return sendJSON(res, { ok: true, communities: houseCommunities.summaries() });
+      }
+      const name = cleanCommunityName(body?.name);
+      const houseMod = pluginById('house');
+      if (!houseMod || !pluginEnabled('house')) return sendJSON(res, { ok: false, error: '房源插件未启用' });
+      const key = compactCommunity(name);
+      let pending = communityFetches.get(key);
+      if (!pending) {
+        pending = (async () => {
+          const { reviewMarket } = await import('./lib/market-review.mjs');
+          const result = await fetchAndSaveCommunity({
+            name,
+            fetcher: makeFetcher(houseMod),
+            store: houseCommunities,
+            references,
+            reviewMarket,
+          });
+          if (result.community?.lat != null && result.community?.lng != null) {
+            houseCoords.save({
+              name: result.community.name,
+              lat: result.community.lat,
+              lng: result.community.lng,
+              coordSys: result.community.coordSys || 'bd09',
+              source: 'fang',
+            });
+          }
+          houseMod.clearCache?.();
+          return result;
+        })().finally(() => {
+          if (communityFetches.get(key) === pending) communityFetches.delete(key);
+        });
+        communityFetches.set(key, pending);
+      }
+      const result = await pending;
+      return sendJSON(res, { ok: true, ...result, communities: houseCommunities.summaries() });
+    }
+    if (p === '/api/house/map-coords' && req.method === 'GET') {
+      return sendJSON(res, { ok: true, coords: houseCoords.all() });
+    }
+    if (p === '/api/house/coords/locate' && req.method === 'POST') {
+      if (!/^application\/json\b/i.test(req.headers['content-type'] || '') ||
+          (req.headers.origin && new URL(req.headers.origin).host !== req.headers.host))
+        return sendJSON(res, { ok: false, error: '仅接受本站 JSON 请求' }, 403);
+      const body = await readBodyJSON(req);
+      const name = cleanCommunityName(body?.name);
+      const houseMod = pluginById('house');
+      if (!houseMod || !pluginEnabled('house')) return sendJSON(res, { ok: false, error: '房源插件未启用' });
+      const key = compactCommunity(name);
+      let pending = coordFetches.get(key);
+      if (!pending) {
+        pending = houseCoords.locateCommunity(name, { fetcher: makeFetcher(houseMod) })
+          .finally(() => {
+            if (coordFetches.get(key) === pending) coordFetches.delete(key);
+          });
+        coordFetches.set(key, pending);
+      }
+      const coord = await pending;
+      return sendJSON(res, { ok: true, coord, coords: houseCoords.all() });
+    }
+    if (p === '/api/house/launch' && req.method === 'GET') {
+      const archives = readLaunchArchives(DATA);
+      return sendJSON(res, {
+        ok: true,
+        communities: archives.map(c => ({
+          name: c.name, filingName: c.filingName || '', launchDate: c.launchDate || '',
+          saleType: c.saleType || '', filingAvgPrice: c.filingAvgPrice || null,
+          buildingsCount: (c.buildings || []).length, plansCount: (c.plans || []).length,
+          filingCount: (c.filings || []).length,
+        })),
+      });
+    }
+    if (p === '/api/house/launch/import' && req.method === 'POST') {
+      if (!/^application\/json\b/i.test(req.headers['content-type'] || '') ||
+          (req.headers.origin && new URL(req.headers.origin).host !== req.headers.host))
+        return sendJSON(res, { ok: false, error: '仅接受本站 JSON 请求' }, 403);
+      const body = await readBodyJSON(req);
+      const result = importFilings({
+        dir: DATA,
+        communityName: body?.communityName,
+        filingName: body?.filingName,
+        text: body?.text,
+        rows: body?.rows,
+        replace: body?.replace === true,
+        apply: body?.apply === true,
+      });
+      if (result.apply) pluginById('house')?.clearCache?.();
+      return sendJSON(res, { ok: true, ...result });
     }
 
     /* 插件面 */
@@ -491,6 +655,10 @@ const server = http.createServer(async (req, res) => {
         hasConfig: !!(m.configSchema && Object.keys(m.configSchema).length),
         configSchema: m.configSchema || null,
         fieldHints: Array.isArray(m.fieldHints) ? m.fieldHints : [],   // 前端 fields 键显中文用
+        browseFields: m.browseFields || [],
+        hasHistory: typeof m.history === 'function',
+        manualEntry: !!m.manualEntry,
+        hasCatalog: typeof m.catalog === 'function', canRecheck: typeof m.recheck === 'function',
         hasProbe: typeof m.probeLogin === 'function',                  // 声明了探活的源才出「检测登录态」
         enabled: pluginEnabled(m.id),                                  // 启停闸（缺省 true）
         itemCount: counts[m.id] || 0,                                  // 本源已落库条目数
@@ -503,6 +671,15 @@ const server = http.createServer(async (req, res) => {
       return sendJSON(res, { ok: true, plugins: list.map(m => m.id) });
     }
     let m;
+    if (req.method === 'GET' && (m = p.match(/^\/api\/plugins\/([^/]+)\/(browse|history|catalog)$/))) {
+      const mod = pluginById(m[1]);
+      const action = m[2];
+      if (!mod || typeof mod[action] !== 'function') return sendJSON(res, { ok: false, error: '该源未提供此功能' });
+      if (!pluginEnabled(mod.id)) return sendJSON(res, { ok: false, error: '该源已停用' });
+      const rows = await mod[action]({ query: u.searchParams, config: pluginConfig(mod.id), fetcher: makeFetcher(mod), dataDir: DATA,
+        ...(mod.id==='house' && action==='catalog' ? {coords:houseCoords.all()} : {}) });
+      return sendJSON(res, { ok: true, rows });
+    }
     if ((m = p.match(/^\/api\/plugins\/([^/]+)\/config$/))) {
       const mod = pluginById(m[1]);
       if (!mod) return sendJSON(res, { ok: false, error: '没有这个源插件：' + m[1] });
@@ -543,65 +720,26 @@ const server = http.createServer(async (req, res) => {
       const body = await readBodyJSON(req);
       if (!body || typeof body.input !== 'string' || !body.input.trim()) return sendJSON(res, { ok: false, error: 'input 是空的' });
       const t0 = Date.now();
-      const out = await handleResolve(body.input);
+      const out = await handleResolve(body.input, body.sources);
       log('resolve', (out.results || []).map(r => r.pluginId + (r.ok ? '(' + ((r.items || []).length) + ')' : '(错)')).join(' ') + ' · ' + (Date.now() - t0) + 'ms');
       return sendJSON(res, out);
     }
 
     /* 条目库 */
-    if (req.method === 'POST' && p === '/api/collect') {
-      const body = await readBodyJSON(req);
-      const list = Array.isArray(body && body.items) ? body.items : [];
-      if (!list.length) return sendJSON(res, { ok: false, error: 'items 是空的' });
-      const added = [], skipped = [];
-      for (const it of list) {
-        if (!it || typeof it.url !== 'string' || !it.url || typeof it.source !== 'string' || !it.source) continue;
-        const id = itemId(it.source, it.url);
-        if (loadItems().find(x => x.id === id)) { skipped.push(id); continue; }
-        const item = Object.assign({}, it, {
-          id,
-          kind: it.kind || 'text',
-          title: String(it.title || ''),
-          desc: String(it.desc || ''),
-          author: String(it.author || ''),
-          stats: (it.stats && typeof it.stats === 'object') ? it.stats : {},
-          media: Array.isArray(it.media) ? it.media.filter(x => x && typeof x.url === 'string') : [],
-          publishedAt: it.publishedAt || null,
-          raw: it.raw ? JSON.stringify(it.raw).slice(0, 4000) : null,
-          extra: (it.extra && typeof it.extra === 'object') ? it.extra : {},
-          starred: false,
-          collectedAt: nowISO(),
-        });
-        loadItems().unshift(item);
-        added.push(item);
-      }
-      if (added.length) {
-        saveItems();
-        log('collect', '落库 ' + added.length + ' 条' + (skipped.length ? '，跳过重复 ' + skipped.length + ' 条' : ''));
-        /* 异步：媒体代抓 + AI 加工（不阻塞响应） */
-        for (const item of added) {
-          Promise.allSettled([fetchMediaFor(item), aiProcessItem(item)])
-            .catch(e => log('collect', item.id + ' 后台加工异常：' + String(e && e.message || e).slice(0, 120)));
-        }
-      }
-      return sendJSON(res, { ok: true, added: added.map(x => x.id), skipped });
-    }
     if (req.method === 'GET' && p === '/api/items') {
-      const q = u.searchParams;
-      let items = loadItems();
-      const source = q.get('source'); if (source) items = items.filter(x => x.source === source);
-      const kind = q.get('kind'); if (kind) items = items.filter(x => x.kind === kind);
-      const tag = q.get('tag'); if (tag) items = items.filter(x => (x.ai && Array.isArray(x.ai.tags) && x.ai.tags.some(t => String(t).toLowerCase() === tag.toLowerCase())));
-      const kw = q.get('q'); if (kw) items = items.filter(x => ((x.title || '') + (x.desc || '')).toLowerCase().includes(kw.toLowerCase()));
-      return sendJSON(res, { ok: true, items });
+      const rows = items.list(u.searchParams);
+      if (u.searchParams.get('starred') !== '1') return sendJSON(res, { ok: true, items: rows });
+      const cards = rows.map(({ raw, ai, ...row }) => row);
+      return sendJSON(res, { ok: true, items: cards });
     }
-    if (req.method === 'POST' && (m = p.match(/^\/api\/items\/([0-9a-zA-Z_-]+)\/star$/))) {
-      const item = loadItems().find(x => x.id === m[1]);
-      if (!item) return sendJSON(res, { ok: false, error: '没有这条内容：' + m[1] });
+    if (req.method === 'POST' && (p === '/api/items/candidate' || p === '/api/collect' ||
+        (m = p.match(/^\/api\/items\/([0-9a-zA-Z_-]+)\/(decision|star|recheck)$/)))) {
       const body = await readBodyJSON(req);
-      item.starred = !!(body && body.starred);
-      saveItems();
-      return sendJSON(res, { ok: true, id: item.id, starred: item.starred });
+      if (!body || typeof body !== 'object' || Array.isArray(body)) throw new Error('缺少条目资料');
+      const result = p === '/api/collect' ? await items.collect(body)
+        : p === '/api/items/candidate' ? await items.candidate(body)
+        : await items.change(m[1], m[2], body);
+      return sendJSON(res, { ok: true, ...result });
     }
 
     /* AI 面板 */
@@ -611,7 +749,7 @@ const server = http.createServer(async (req, res) => {
       const ids = Array.isArray(body && body.ids) ? body.ids : [];
       const picked = ids.map(id => loadItems().find(x => x.id === id)).filter(Boolean);
       if (!picked.length) return sendJSON(res, { ok: false, error: '没选中任何条目（或都已被删）' });
-      picked.forEach((x, i) => { x.n = i + 1; });
+      const numbered = picked.map((row, i) => ({ ...row, n: i + 1 }));
       if (action === 'summarize') {
         if (picked.length !== 1) return sendJSON(res, { ok: false, error: '摘要一次只处理一条' });
         const ai = await aiSummarizeItem(picked[0]); // 出错自然抛给外层
@@ -621,7 +759,7 @@ const server = http.createServer(async (req, res) => {
         if (picked.length < 2) return sendJSON(res, { ok: false, error: '对比至少要选两条' });
         const md = await callLLM(
           '你是内容对比助手。输出 markdown：一个对比表格（每行一条内容，列自选关键维度；表格不超过 5 列，放不下的关键信息写进结论文段），表格后给一段简短结论（≤80字）。直接输出 markdown 正文，不要代码块包裹。',
-          picked.map(sourceText).join('\n\n'));
+          numbered.map(sourceText).join('\n\n'));
         return sendJSON(res, { ok: true, markdown: md });
       }
       if (action === 'ask') {
@@ -629,7 +767,7 @@ const server = http.createServer(async (req, res) => {
         if (!question) return sendJSON(res, { ok: false, error: '问题不能为空' });
         const answer = await callLLM(
           '你是资料问答助手。只根据给定资料回答，引用处标注 [n]（n 为资料序号），资料里没有的信息直说没有，不要编造。',
-          picked.map(sourceText).join('\n\n') + '\n\n问题：' + question);
+          numbered.map(sourceText).join('\n\n') + '\n\n问题：' + question);
         return sendJSON(res, { ok: true, answer });
       }
       return sendJSON(res, { ok: false, error: '不认识的 action：' + action });
@@ -637,7 +775,7 @@ const server = http.createServer(async (req, res) => {
 
     sendJSON(res, { ok: false, error: '没有这个接口：' + p }, 404);
   } catch (e) {
-    log('http', p + ' 出错：' + String(e && e.message || e).slice(0, 200));
+    log('http', (req.url || '').split('?')[0] + ' 出错：' + String(e && e.message || e).slice(0, 200));
     sendJSON(res, { ok: false, error: String(e && e.message || e) });
   }
 });
@@ -645,4 +783,4 @@ const server = http.createServer(async (req, res) => {
 loadPlugins();
 scheduleCookieProbes();
 const PORT = Number(process.env.PORT || config().server.port || 3010);
-server.listen(PORT, () => log('boot', 'Fathom listening on ' + PORT + ' · 插件：' + plugins.map(m => m.id).join(', ')));
+server.listen(PORT, process.env.FATHOM_HOST, () => log('boot', 'Fathom listening on ' + PORT + ' · 插件：' + plugins.map(m => m.id).join(', ')));

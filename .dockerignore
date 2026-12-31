@@ -1,0 +1,15 @@
+**
+!Dockerfile
+!server.js
+!index.html
+!lib/
+!lib/**
+!web/
+!web/**
+!vendor/
+!vendor/**
+!plugins/
+!plugins/**
+!data/
+data/**
+!data/config.example.json

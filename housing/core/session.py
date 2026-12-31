@@ -17,7 +17,8 @@ UA_POOL = [
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
 ]
 
-CAPTCHA_MARK = re.compile(r"captcha|verify|hip\.ke\.com", re.I)
+CAPTCHA_MARK = re.compile(r"captcha|verify|hip\.ke\.com|check\.3g\.fang\.com", re.I)
+GATE_TITLE = re.compile(r"<title\b[^>]*>[^<]*(?:登录|登陆|验证码|安全验证|访问验证|人机验证|访问受限|异常访问|验证中心|请稍后访问|access denied)", re.I)
 
 
 class CaptchaHit(Exception):
@@ -50,7 +51,7 @@ class PoliteSession:
         cd = self.state.get("cooldown", {}).get(source, 0)
         if time.time() < cd:
             remain = int((cd - time.time()) / 60) + 1
-            raise CaptchaHit(f"[{source}] 处于验证码冷却期（剩约 {remain} 分钟），拒绝请求保 IP")
+            raise CaptchaHit(f"[{source}] 处于访问冷却期（剩约 {remain} 分钟）")
 
         try:
             import requests
@@ -74,16 +75,16 @@ class PoliteSession:
         except Exception:
             pass
 
-    def _hit_captcha(self, url):
+    def _hit_captcha(self, url, reason="访问验证"):
         until = time.time() + self.cooldown_min * 60
         self.state.setdefault("cooldown", {})[self.source] = until
         self.state.setdefault("last_hit", {})[self.source] = now_iso()
         _save_state(self.state)
-        raise CaptchaHit(f"[{self.source}] 命中验证码：{url} → 冷却 {self.cooldown_min} 分钟")
+        raise CaptchaHit(f"[{self.source}] {reason}，停止访问并冷却 {self.cooldown_min} 分钟")
 
-    def get(self, url, referer=None, kind="list", name=None):
+    def get(self, url, referer=None, kind="list", name=None, conn=None):
         last = self.state.get("last_hit", {}).get(self.source + "_req_ts", 0)
-        wait = self.min_i - (time.time() - last)
+        wait = random.uniform(self.min_i, max(self.min_i, self.max_i)) - (time.time() - last)
         if wait > 0:
             time.sleep(wait)
         time.sleep(random.uniform(3, 8))
@@ -98,24 +99,33 @@ class PoliteSession:
         }
         if referer:
             headers["Referer"] = referer
-        r = self.s.get(url, headers=headers, timeout=30)
-        self.state.setdefault("last_hit", {})[self.source + "_req_ts"] = time.time()
-        _save_state(self.state)
+        try:
+            # Never follow list redirects into login or challenge pages.
+            r = self.s.get(url, headers=headers, timeout=30, allow_redirects=kind != "list")
+        finally:
+            self.state.setdefault("last_hit", {})[self.source + "_req_ts"] = time.time()
+            _save_state(self.state)
         final = str(r.url)
         captcha = CAPTCHA_MARK.search(final) or any(
             CAPTCHA_MARK.search(str(h.url)) for h in getattr(r, "history", [])
         )
+        if (kind == "list" and 300 <= r.status_code < 400) or r.status_code in (401, 403, 429):
+            self._hit_captcha(url, f"重定向或访问受限（HTTP {r.status_code}）")
         if captcha:
             self._hit_captcha(url)
+        if r.encoding and r.encoding.lower() == "iso-8859-1":
+            r.encoding = "utf-8"
         text = r.text
         # 内容级验证码壳：200 状态但小壳页含验证标记（贝壳实测 1161B 壳 vs 正常 200KB+）
+        if GATE_TITLE.search(text):
+            self._hit_captcha(url, "需要登录或验证")
         if len(text) < 10000 and CAPTCHA_MARK.search(text):
             self._hit_captcha(url)
         if r.status_code >= 400:
             raise RuntimeError(f"[{self.source}] HTTP {r.status_code}: {url}")
         self._persist()
-        self.save_raw(kind, name or re.sub(r"[^0-9A-Za-z_-]+", "-", url)[-60:], r.text, url)
-        return r.text
+        self.save_raw(kind, name or re.sub(r"[^0-9A-Za-z_-]+", "-", url)[-60:], text, url, conn=conn)
+        return text
 
     def save_raw(self, kind, name, text, url, conn=None):
         day_dir = RAW_DIR / self.source / datetime.now().strftime("%Y%m%d")

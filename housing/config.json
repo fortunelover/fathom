@@ -24,17 +24,23 @@
       "max_interval_sec": 90,
       "cooldown_min": 180,
       "districts": [],
+      "bizcircles": [],
+      "communities": [],
+      "max_pages": 2,
       "district_names": {"a1": "福田", "a2": "罗湖", "a3": "南山", "a4": "盐田", "a5": "宝安", "a6": "龙岗", "a7": "龙华", "a8": "光明", "a9": "坪山", "a10": "大鹏"},
-      "note": "2026-11-08 实测: 全套浏览器头即放行; **区筛选页 /esf/aN/ 要登录**(返回登录页), 全城 /esf/ pg1 免登录; 富字段(降价提示/地铁距离/满五唯一); 区码表留 district_names 备登录后启用"
+      "note": "默认全城最多两页。区域示例 a3，商圈 a3q14，小区用数字 ID。登录页、验证或跳转会停止该源。"
     },
     "fang": {
       "enabled": true,
       "base": "https://sz.esf.fang.com",
-      "min_interval_sec": 40,
-      "max_interval_sec": 90,
+      "min_interval_sec": 6,
+      "max_interval_sec": 12,
       "cooldown_min": 180,
-      "districts": [],
-      "note": "2026-11-08 实测: JSON-LD(seo-itemlist-schema)结构化白给, 在售16.6万套; 翻页对JSON-LD无效(同页数据+推荐位轮换), 区筛选式样待M2探明后填 districts"
+      "districts": [null, "a013080", "a087"],
+      "bizcircles": [],
+      "communities": [],
+      "max_pages": 2,
+      "note": "全城、龙华、南山各最多两页，商圈示例 a013080-b0351，小区用名称关键词。JSON-LD 重复时停止翻页。"
     },
     "qfang": {
       "enabled": false,

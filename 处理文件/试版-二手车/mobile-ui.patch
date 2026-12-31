@@ -1,0 +1,193 @@
+--- a/index.html
++++ b/index.html
+@@ -466,6 +466,39 @@
+ <link rel="stylesheet" href="vendor/mobile-ui.css">
+ <link rel="stylesheet" href="vendor/mobile-compare.css">
+ <link rel="stylesheet" href="vendor/house-grid.css">
++<style>
++.card:has(.listing-facts){min-width:0}
++.listing-facts{display:grid;gap:4px;line-height:1.45;font-size:13px;font-variant-numeric:tabular-nums;color:#424d64;overflow-wrap:anywhere}
++.listing-facts strong{font-size:20px;line-height:1.3;color:#b23913;letter-spacing:-.3px}
++.listing-meta{display:flex;justify-content:space-between;align-items:center;gap:4px;flex-wrap:wrap;font-size:12px}
++.listing-meta time{color:#53617b}
++.listing-metrics{display:flex;flex-wrap:wrap;column-gap:8px;row-gap:2px}
++.listing-metrics span{white-space:nowrap;max-width:100%;text-overflow:ellipsis;overflow:hidden}
++.needs-check{color:#945107}
++.listing-detail{margin:0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px 16px;font-size:14px}
++.listing-detail dt{color:#53617b}
++.listing-detail dd{margin:0;overflow-wrap:anywhere}
++.listing-detail dd:first-of-type{font-weight:650;color:#b23913}
++.drawer-body:has(.listing-detail) .dsec-h{color:#53617b}
++@media (max-width:640px) {
++  body[data-mobile-view=car] .wall:not(.home){grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
++  .card:has(.listing-facts) .cover{aspect-ratio:1.54}
++  .card:has(.listing-facts) .card-body{padding:10px;gap:6px}
++  .card:has(.listing-facts) .card-title{font-size:14px;min-height:2.9em}
++  .card:has(.listing-facts) .star-btn{background:rgba(22,31,45,.68);color:white}
++  .card:has(.listing-facts) .star-btn.on{color:#ffdc6b}
++  .listing-facts{font-size:12.5px;gap:5px}
++  .listing-meta{font-size:12px}
++  .card:has(.listing-facts) .badge.src{color:#334fbf;background:#edf1ff}
++}
++@media (max-width:360px) {
++  .card:has(.listing-facts) .card-body{padding:8px;gap:4px}
++  .listing-meta{align-items:flex-start;flex-direction:column;gap:1px}
++  .listing-metrics{flex-direction:column}
++  .listing-facts{gap:3px}
++}
++
++</style>
+ </head>
+ <body>
+ 
+@@ -752,7 +785,7 @@
+ }
+ 
+ /* ---------- 能力位（台账 43：声明了才可见；启停闸：停用的源不算可用能力位） ---------- */
+-const hasRole = (role) => S.plugins.some((p) => p.enabled !== false && (p.roles || []).includes(role));
++const hasRole = (role) => viewPlugins().some((p) => p.enabled !== false && (p.roles || []).includes(role));
+ function pluginName(id) {
+   const p = S.plugins.find((x) => x.id === id);
+   return (p && p.name) || id || '未知源';
+@@ -882,7 +915,7 @@
+   { id: 'home', label: '首页' },
+   { id: 'all', label: '全部', hiddenTab: true },   // 首页「查看全部」的延伸墙：不占导航位，导航仍高亮首页
+   { id: 'house', label: '房子', sources: ['house'] },
+-  { id: 'car', label: '车子', sources: ['dongchedi', 'guazi'] },
++  { id: 'car', label: '二手车', sources: ['guazi'] },
+   { id: 'candidates', label: '候选清单' },
+ ];
+ const viewDef = () => NAV_DEFS.find((v) => v.id === S.view) || NAV_DEFS[0];
+@@ -950,6 +983,31 @@
+     '<div class="fgroup">' +
+     chipHtml(S.selectMode ? '退出多选' : '多选', S.selectMode, 'data-f="selectMode"') + '</div>';
+   bar.innerHTML = '<div class="fscroll">' + scroll + '</div><div class="fpinned">' + pinned + '</div>';
++}
++
++function listingFacts(item) {
++  const values = { ...sourceValues(item), ...item.decision?.fields };
++  const time = item.lastVerifiedAt || item.collectedAt || '';
++  const area = values.city && !values.city.includes('待核对') ? values.city : '所在地待核对';
++  const price = values.price && !values.price.includes('待核对') ? values.price : '挂牌价待核对';
++  const facts = [values.licenseDate && values.licenseDate.replace('-','.') + ' 上牌', values.mileage].filter(Boolean)
++    .map(s => '<span>' + esc(s) + '</span>').join('');
++  return '<div class="listing-facts"><strong>' + esc(price) + '</strong>' +
++    '<span class="listing-metrics">' + (facts || '上牌与里程待核对') + '</span>' +
++    '<span class="listing-meta"><span' + (area.includes('待核对') ? ' class="needs-check"' : '') + '>' + esc(area) +
++    '</span><time>' + esc(time.slice(5,10).replace('-', '/')) + (item.lastVerifiedAt ? ' 采集' : ' 录入') + '</time></span></div>';
++}
++function listingDetail(item) {
++  const values = { ...sourceValues(item), ...item.decision?.fields };
++  const labels = S.plugins.find(p => p.id === item.source)?.fieldHints || [];
++  const entries = labels.filter(f=>values[f.key]).map(f=> [f.label, values[f.key]]);
++  if (item.extra?.cityNote && item.extra.displayCity && item.extra.carCity && !item.decision?.fields?.city) {
++    const row = entries.find(([label]) => label === '车辆所在地');
++    row[1] = '待核对（展示地 ' + item.extra.displayCity + '，车辆城市 ' + item.extra.carCity + '）';
++  }
++  if (item.lastVerifiedAt) entries.push(['原站采集时间',item.lastVerifiedAt.slice(0,16).replace('T',' ')]);
++  if (item.decision?.verifiedAt) entries.push(['手动核验时间',item.decision.verifiedAt.slice(0,16).replace('T',' ')]);
++  return '<dl class="listing-detail">' + entries.map(([label,value]) => '<dt>' + esc(label) + '</dt><dd>' + esc(value) + '</dd>').join('') + '</dl>';
+ }
+ 
+ function cardHtml(it) {
+@@ -973,7 +1031,7 @@
+     '</div>' +
+     '<div class="card-body">' +
+     '<div class="card-title">' + esc(it.title || '(无标题)') + '</div>' +
+-    '<div class="card-desc">' + esc(it.desc || '') + '</div>' +
++    (it.source === 'guazi' ? listingFacts(it) : '<div class="card-desc">' + esc(it.desc || '') + '</div>') +
+     '<div class="card-meta"><span class="badge src">' + esc(it.sourceLabel || pluginName(it.source)) + '</span>' + statsOf(it) + '</div>' +
+     '</div></article>';
+ }
+@@ -1221,8 +1279,9 @@
+     '<div class="drawer-sub">' + metaBits.join(' · ') + '</div>' +
+     '</div>' +
+     '<div class="drawer-body">' +
++    (it.source === 'guazi' ? listingDetail(it) : '') +
+     (media.length ? '<div><div class="dsec-h">媒体</div>' + galleryHtml(it) + '</div>' : '') +
+-    (it.desc ? '<div><div class="dsec-h">内容详情</div><div class="desc-full">' + esc(it.desc) + '</div></div>' : '') +
++    (it.desc && it.source !== 'guazi' ? '<div><div class="dsec-h">内容详情</div><div class="desc-full">' + esc(it.desc) + '</div></div>' : '') +
+     '<div><div class="dsec-h">AI 加工</div>' + aiSectionHtml(it) + '</div>' +
+     '</div>' +
+     '<div class="drawer-foot">' +
+@@ -1271,6 +1330,7 @@
+   }
+ }
+ function entryPlaceholder() {
++  if (S.view === 'car') return '贴瓜子单车链接，或搜首页车源…';
+   if (S.demo) return '演示模式：贴链接 / 关键词（启动后端后可用）';
+   const hasS = hasRole('search'), hasP = hasRole('parseLink');
+   if (hasS && hasP) return '贴链接解析，或输入关键词搜索…';
+--- a/vendor/mobile-ui.js
++++ b/vendor/mobile-ui.js
+@@ -1,7 +1,7 @@
+ 'use strict';
+ 
+ const mobileViewport = matchMedia('(max-width:640px)');
+-const mobilePageNames = { home: 'Fathom', house: '房源', car: '车源', candidates: '候选清单', all: '全部内容', admin: '管理' };
++const mobilePageNames = { home: 'Fathom', house: '房源', car: '二手车', candidates: '候选清单', all: '全部内容', admin: '管理' };
+ const mobileTabIcons = {
+   home: '<path d="M3 10.5 12 3l9 7.5M5 9.5V20h5v-6h4v6h5V9.5"/>',
+   house: '<path d="M6 21V5h12v16M4 21h16M9 8h2m2 0h2m-6 4h2m2 0h2m-6 4h2m2 0h2"/>',
+--- a/vendor/candidates.js
++++ b/vendor/candidates.js
+@@ -9,7 +9,7 @@
+   placeMobileCandidateTools(panel);
+   const results = $('candidateResults');
+   const browse = viewDef().sources && viewPlugins().find((plugin) => plugin.enabled && plugin.browseFields?.length);
+-  const manual = viewDef().sources && viewPlugins().find((plugin) => plugin.manualEntry);
++  const manual = viewDef().sources && viewPlugins().find((plugin) => plugin.enabled && plugin.manualEntry);
+   const visible = !S.demo && !S.adminOpen;
+   panel.hidden = !visible || (!browse && !manual);
+   results.hidden = !visible || !browse || !(mobileViewport.matches ? houseBoard.started : candidateState.querySubmitted);
+@@ -28,10 +28,10 @@
+     if (candidateState.querySubmitted && !candidateState.loading) renderBrowseResults(results, candidateState.desktopRows || [], candidateState.query);
+   } else if (manual && !panel.hidden && mobileViewport.matches) {
+     panel.innerHTML = '<button class="btn primary" data-manual="' + esc(manual.id) + '">手动加入候选</button>' +
+-      '<button class="btn" type="button" data-mobile-entry>贴车源链接</button>';
++      '<button class="btn" type="button" data-mobile-entry>贴瓜子链接</button>';
+   } else if (manual && !panel.hidden) {
+     panel.innerHTML = '<button class="btn primary" data-manual="' + esc(manual.id) + '">手动加入候选</button>' +
+-      '<span>可在顶部粘贴车源链接解析，也可直接填写已核对的资料。</span>';
++      '<span>可在顶部粘贴瓜子链接解析，也可直接填写已核对的资料。</span>';
+   } else {
+     panel.replaceChildren();
+   }
+@@ -143,9 +143,19 @@
+   return dialog;
+ }
+ 
++function sourceValues(item) {
++  const hints = S.plugins.find((plugin) => plugin.id === item?.source)?.fieldHints || [];
++  const values = { ...item?.ai?.fields, ...item?.extra };
++  for (const { key, noteKey } of hints) {
++    if (noteKey && item?.extra?.[noteKey]) values[key] = item.extra[noteKey];
++  }
++  return values;
++}
++
+ function candidateEditor(plugin, item) {
+   const fields = plugin?.fieldHints || [];
+   const values = item?.decision?.fields || {};
++  const original = sourceValues(item);
+   const note = item?.decision?.note || '';
+   const dialog = openCandidateDialog(item ? '编辑候选资料' : '手动加入候选',
+     '<form id="candidateEditor" class="candidate-editor" data-id="' + esc(item?.id || '') +
+@@ -155,7 +165,7 @@
+       '<label>候选名称<input name="title" required maxlength="160"></label>') +
+     '<div class="candidate-form">' + fields.map(({ key, label }) => '<label>' + esc(label) +
+       '<input name="field:' + esc(key) + '" maxlength="120" value="' + esc(values[key] ?? '') +
+-      '" placeholder="' + esc(item?.extra?.[key] ?? item?.ai?.fields?.[key] ?? '') + '"></label>').join('') + '</div>' +
++      '" placeholder="' + esc(original[key] ?? '') + '"></label>').join('') + '</div>' +
+     '<label>我的备注<textarea name="note" maxlength="1500" rows="3">' + esc(note) + '</textarea></label>' +
+     '<label class="candidate-verify"><input type="checkbox" name="verified">我已核验原始资料，记录当前时间</label>' +
+     '<p class="candidate-message" role="status"></p>' +
+@@ -191,7 +201,7 @@
+ function compareCandidates() {
+   const items = S.items.filter((item) => candidateState.selected.has(item.id));
+   if (items.length < 2) return;
+-  const values = items.map((item) => ({ ...item.ai?.fields, ...item.extra, ...item.decision?.fields }));
++  const values = items.map((item) => ({ ...sourceValues(item), ...item.decision?.fields }));
+   const fieldLabels = new Map();
+   items.forEach((item, index) => {
+     const plugin = S.plugins.find((source) => source.id === item.source);

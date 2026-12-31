@@ -99,16 +99,21 @@ class Handler(BaseHTTPRequestHandler):
                     "text/css" if name.endswith(".css") else "application/octet-stream")
                 self._send(200, f.read_bytes(), ctype)
             elif u.path in ("/", "/index.html"):
-                # ?view=map / #map 服务端直出地图初始态（绕开一切 JS 时序）
+                # ?view=map|buildings 服务端直出地图初始态（绕开 JS 时序）
                 html = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
-                if "view=map" in (u.query or ""):
-                    html = (
-                        html.replace('class="vtab on" id="vtList"', 'class="vtab" id="vtList"')
-                            .replace('class="vtab" id="vtMap"', 'class="vtab on" id="vtMap"')
-                            .replace('class="listwrap" id="listwrap"', 'class="listwrap" id="listwrap" style="display:none"')
-                            .replace('class="mapwrap" id="mapwrap"', 'class="mapwrap" id="mapwrap" style="display:flex"')
-                        + "\n<script>window.addEventListener('load',function(){setView('map');setTimeout(function(){if(mapObj)mapObj.invalidateSize();},400);});</script>\n"
-                    )
+                q = u.query or ""
+                view = "buildings" if "view=buildings" in q else ("map" if "view=map" in q else None)
+                if view:
+                    tab = {"map": "vtMap", "buildings": "vtBld"}[view]
+                    html = (html
+                            .replace('class="vtab on" id="vtList"', 'class="vtab" id="vtList"')
+                            .replace(f'class="vtab" id="{tab}"', f'class="vtab on" id="{tab}"')
+                            .replace('class="listwrap" id="listwrap"',
+                                     'class="listwrap" id="listwrap" style="display:none"')
+                            .replace('class="mapwrap" id="mapwrap"',
+                                     'class="mapwrap" id="mapwrap" style="display:flex"')
+                            + f"\n<script>window.addEventListener('load',function(){{setView('{view}');"
+                              f"setTimeout(function(){{if(mapObj)mapObj.invalidateSize();}},400);}});</script>\n")
                 self._send(200, html.encode("utf-8"), "text/html; charset=utf-8")
             elif u.path == "/api/stats":
                 conn = connect()
@@ -136,6 +141,7 @@ class Handler(BaseHTTPRequestHandler):
                      "min_total_wan": _num_or_none(q.get("min_wan")),
                      "max_total_wan": _num_or_none(q.get("max_wan")),
                      "rooms": (q.get("rooms") or "").split(","),
+                     "ref": q.get("ref"),
                      "orientation_contains": q.get("orient") or None,
                      "q": q.get("q")}
                 sql, params = build_sql(f, limit=q.get("limit", 50))
@@ -153,6 +159,16 @@ class Handler(BaseHTTPRequestHandler):
                 out = [{"source": n, "capabilities": sorted(registry.verified_capabilities(p)),
                         "channels": sorted(p.CHANNELS), "needs": sorted(p.NEEDS)} for n, p in reg.items()]
                 self._send(200, out)
+            elif u.path == "/api/map":
+                # 房源级落图：自带坐标优先，否则按小区名借 community_coords（跨源共享）
+                rows = [dict(r) for r in connect().execute(
+                    "SELECT l.id, l.source, l.community_name, l.district, l.layout, l.area_sqm, "
+                    "l.total_price_wan, l.unit_price, l.price_tip, l.url, "
+                    "COALESCE(l.lat, c.lat) AS mlat, COALESCE(l.lng, c.lng) AS mlng "
+                    "FROM listing l LEFT JOIN community_coords c "
+                    "ON c.name = l.community_name COLLATE NOCASE "
+                    "WHERE l.active=1 AND (l.lat IS NOT NULL OR c.lat IS NOT NULL) LIMIT 500")]
+                self._send(200, rows)
             elif u.path == "/api/communities":
                 rows = [dict(r) for r in connect().execute(
                     "SELECT * FROM community ORDER BY fetched_at DESC LIMIT 200")]

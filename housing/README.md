@@ -62,6 +62,34 @@ data/raw/{source}/{date}/  原始 HTML 全留档（改版可对历史页回归�
 - `NEEDS`：http / playwright / cookie——乐有家 M2 进场声明 playwright；
   小红书 M3 进场**只声明 notes（口碑面）**，绝不出现在房源采集面
 
+## 挂牌采集与离线导出
+
+在 housing 目录执行。下列命令都只导出本次看到的在售挂牌，不写入房源数据库。输出路径须为现有目录下的新 JSON 文件。在线模式仍会保存访问信息、冷却时间和原始页面。
+
+~~~sh
+# 离线解析保存的乐有家小区挂牌页。必须提供该页原址，时间取本地文件的最后修改时间。
+python run.py parse-file archive.html --source leyoujia --url https://shenzhen.leyoujia.com/xq/detail/esf/38549/ --output archive.json
+
+# 单次在线采集默认一页。--page 指定起始页，--pages 限制本次最多取几页。
+python run.py fetch --source leyoujia --community 38549 --pages 2 --output community.json
+python run.py fetch a013080 --source fang --pages 2 --output longhua.json
+
+# 按 config.json 的启用状态和切片采集。省略 --source 时按顺序运行所有启用且支持挂牌的来源。
+python run.py fetch-all --source fang --output fang.json
+
+# 离线测试，使用模拟响应与内存数据库
+python -m unittest discover -s tests -v
+~~~
+
+JSON 顶层为数组，含 source、source_listing_id、详情页 url、列表页 source_page，以及带东八区偏移的 first_seen 和 last_seen。两个时间均指本次观察，不代表挂牌日期或成交时间。离线文件如果经过复制或编辑，先核对文件时间。同一来源同一房源 ID 在一轮中只输出首条，不能将缺失房源推断为已售。去掉 --output 将按原有逻辑写入本地库，新增、调价、无变化分开计数。历史归档建议只导出，避免旧价覆盖当前数据。
+
+### 按来源设置范围
+
+- districts 可放区域代码和表示全城的 null，bizcircles 放商圈代码，communities 放小区。三项都为空时只跑全城。列表依次执行，不组合查询。max_pages 是每个切片的页数上限，允许 1 至 100，未配置时为 1。
+- 乐有家区码如 a3，商圈如 a3q14，小区填数字 ID，如 38549。默认仅全城最多两页。房天下区码如 a013080，商圈如 a013080-b0351，小区采用中文关键词，可能匹配同名或相邻小区，需核对实际返回的小区名。默认全城、龙华、南山各最多两页。贝壳沿用拼音区码和单页默认值，不支持小区关键词。
+- 仅当本页提供符合当前切片路径的下一页链接才继续。主体房源与既有页重复至少 80%、没有有效挂牌或没有匹配链接时停止该切片。每源保留原有请求间隔和冷却。出现 3xx 跳转、401、403、429、登录或验证页即停止该来源，保留已完成页。不能保证获取后续页或完整成交历史。乐有家小区挂牌第二页曾返回 302，房天下的结构化数据可能重复首页。
+- 命令返回 0 表示得到有效记录，1 表示没有可用记录。采集熔断或部分切片失败返回 2，此时如已导出文件，仅包含已完成页。没有有效挂牌时不创建空文件。
+
 部署：先本机跑顺 → NAS Docker（绿联 DX4600，端口拟 8900，部署时核对占用）→ 每日定时采集走 NAS 计划任务。
 
 ## 数据模型（M1）

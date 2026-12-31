@@ -49,6 +49,11 @@ CREATE TABLE IF NOT EXISTS community (
   url TEXT, fetched_at TEXT,
   UNIQUE(source, source_community_id)
 );
+CREATE TABLE IF NOT EXISTS community_coords (
+  name TEXT PRIMARY KEY,
+  lat REAL, lng REAL, coord_sys TEXT,
+  source TEXT, updated_at TEXT
+);
 """
 
 
@@ -80,6 +85,13 @@ def connect():
     conn.execute("PRAGMA busy_timeout=30000")
     conn.row_factory = sqlite3.Row
     conn.executescript(SCHEMA)
+    # 存量库平滑加列（SQLite 无 IF NOT EXISTS ADD COLUMN）
+    for ddl in ("ALTER TABLE listing ADD COLUMN lat REAL",
+                "ALTER TABLE listing ADD COLUMN lng REAL"):
+        try:
+            conn.execute(ddl)
+        except sqlite3.OperationalError:
+            pass
     return conn
 
 

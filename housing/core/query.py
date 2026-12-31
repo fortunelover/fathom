@@ -21,6 +21,9 @@ def build_sql(f, limit=50):
         "FROM listing WHERE active=1"
     )
     cond, params = [], []
+    if f.get("ref"):
+        cond.append("id = ?")
+        params.append(int(f["ref"]))
     ds = norm_districts(f.get("districts"))
     if ds:
         cond.append(f"district IN ({','.join('?' * len(ds))})")

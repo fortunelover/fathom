@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="440" height="116" viewBox="0 0 440 116" fill="none">
+<defs><pattern id="glass" width="7" height="6" patternUnits="userSpaceOnUse"><path stroke="#e2fffa" opacity=".34" d="M1 1v2m3-2v2"/></pattern><linearGradient id="sun" x2=".2" y2="1"><stop stop-color="#b5f6cc" stop-opacity=".4"/><stop offset="1" stop-color="#b5f6cc" stop-opacity=".01"/></linearGradient></defs>
+<circle cx="304" cy="72" r="55" fill="url(#sun)"/>
+<path fill="#0e635e" d="M45 116V92h38V72h22v44m3 0V86h39V70h15v46m15 0V53l30-4v67m80 0V76h24v40m55 0V61l29-8v63"/>
+<g stroke="#b6e9db" stroke-width="1.2" opacity=".57">
+<path d="M0 111h60V92h26V73h17v43m10-2V89h25V54l18-10 16 10v62m-34-61h34m-15-10v71m23 0V67h24v49m6 0V82l11-10 6-41 7-19 7 19 6 41 11 10v34m-24-103v103m-7-85v85m14-85v85m25 0V61h26v55m-23-56V48h20v12m12 56V73h22v42m6 0V40l12-14 15 12v77m-15-87v87m25 0V68h16V52h13v64m10 0V79l21-7 24 10"/>
+<path fill="url(#glass)" d="M138 55h34v59h-34zm42 12h24v49h-24zm86-6h26v53h-26zm63-20h27v72h-27zm37 28h29v45h-29z" stroke="none"/>
+<path d="M36 110q39-33 85-14t83 12 86-12 83 12 77-11" opacity=".5"/>
+</g></svg>

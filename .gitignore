@@ -2,6 +2,11 @@
 data/config.json
 data/plugin-config.json
 data/items.json
+data/house-evidence.json
+data/references.json
+data/xhs-*.dpapi*
+data/*.tmp
+.review/
 data/media/
 data/xhs-profile/
 housing/data/
